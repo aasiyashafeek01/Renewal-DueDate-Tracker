@@ -1,0 +1,15 @@
+# Environment variables and secrets
+.env
+
+# Python virtual environment
+.venv/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+
+# User-uploaded files
+media/
+
+# IDE files
+.idea/
