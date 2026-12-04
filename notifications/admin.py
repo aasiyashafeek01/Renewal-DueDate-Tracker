@@ -22,6 +22,7 @@ class NotificationContactAdmin(admin.ModelAdmin):
     search_fields = ('name', 'email', 'organization__name')
 
     list_filter = ('level', 'is_active', 'organization')
+    readonly_fields = ('scope_key', 'created_at')
 
 
 @admin.register(NotificationPreference)
@@ -31,9 +32,11 @@ class NotificationPreferenceAdmin(admin.ModelAdmin):
         'frequency',
         'grouping',
         'is_enabled',
+        'last_sent_at',
     )
 
     list_filter = ('frequency', 'grouping', 'is_enabled')
+    readonly_fields = ('last_sent_at', 'updated_at')
 
 
 @admin.register(NotificationSchedule)
@@ -44,9 +47,11 @@ class NotificationScheduleAdmin(admin.ModelAdmin):
         'digest_time',
         'look_ahead_days',
         'is_enabled',
+        'last_digest_at',
     )
 
     list_filter = ('digest_day', 'is_enabled')
+    readonly_fields = ('last_digest_at', 'updated_at')
 
 
 @admin.register(NotificationQueue)

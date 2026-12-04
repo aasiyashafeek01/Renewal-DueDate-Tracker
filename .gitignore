@@ -8,8 +8,16 @@
 __pycache__/
 *.py[cod]
 
-# User-uploaded files
+# Local SQLite database (when USE_SQLITE=1)
+db.sqlite3
+
+# Collected static files and user-uploaded files
+staticfiles/
 media/
+
+# Logs and caches
+*.log
+.pytest_cache/
 
 # IDE files
 .idea/

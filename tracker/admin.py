@@ -40,13 +40,15 @@ class RenewalItemAdmin(admin.ModelAdmin):
 class RenewalHistoryAdmin(admin.ModelAdmin):
     list_display = (
         'item_name',
+        'action',
         'category_name',
         'previous_due_date',
+        'previous_status',
         'renewed_by',
         'renewed_at',
     )
-    search_fields = ('item_name', 'category_name')
-    list_filter = ('renewed_at',)
+    search_fields = ('item_name', 'category_name', 'reference_number', 'owner_email')
+    list_filter = ('action', 'previous_status', 'renewed_at')
 
 
 @admin.register(AuditLog)
