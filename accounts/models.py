@@ -3,7 +3,7 @@ from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
-
+from .phone_utils import normalize_mobile_number
 
 class User(AbstractUser):
 
@@ -41,9 +41,7 @@ class User(AbstractUser):
             normalized_user_id = self.user_id.strip()
             self.user_id = normalized_user_id or None
 
-        if self.mobile_number is not None:
-            normalized_mobile = self.mobile_number.strip()
-            self.mobile_number = normalized_mobile or None
+        self.mobile_number = normalize_mobile_number(self.mobile_number)
 
     def clean(self):
         super().clean()
