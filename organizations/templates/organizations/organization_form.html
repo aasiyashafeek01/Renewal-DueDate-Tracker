@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>
+        {% if organization %}Edit Organization{% else %}Create Organization{% endif %}
+    </title>
+</head>
+<body>
+
+    {% if organization %}
+        <h1>Edit Organization</h1>
+    {% else %}
+        <h1>Create Organization</h1>
+    {% endif %}
+
+    {% if messages %}
+        {% for message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endif %}
+
+    <form method="POST">
+        {% csrf_token %}
+        {{ form.as_p }}
+
+        <button type="submit">
+            {% if organization %}Save Changes{% else %}Create Organization{% endif %}
+        </button>
+    </form>
+
+</body>
+</html>

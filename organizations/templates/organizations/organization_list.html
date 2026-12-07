@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Organizations</title>
+</head>
+<body>
+
+    <h1>Organizations</h1>
+
+    <a href="{% url 'organizations:organization_create' %}">
+        Create New Organization
+    </a>
+
+    {% if organizations %}
+        <table border="1" cellpadding="10">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Code</th>
+                    <th>Time Zone</th>
+                    <th>Status</th>
+                    <th>Created At</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for organization in organizations %}
+                    <tr>
+                        <td>{{ organization.name }}</td>
+                        <td>{{ organization.code }}</td>
+                        <td>{{ organization.timezone_name }}</td>
+                        <td>
+                            {% if organization.is_active %}
+                                Active
+                            {% else %}
+                                Inactive
+                            {% endif %}
+                        </td>
+                        <td>{{ organization.created_at }}</td>
+                        <td>
+                            <a href="{% url 'organizations:organization_update' organization.pk %}">
+                                Edit
+                            </a>
+
+                            <form method="POST"
+                                  action="{% url 'organizations:organization_toggle_status' organization.pk %}"
+                                  style="display: inline;">
+                                {% csrf_token %}
+
+                                <button type="submit">
+                                    {% if organization.is_active %}
+                                        Deactivate
+                                    {% else %}
+                                        Activate
+                                    {% endif %}
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>No organizations have been created yet.</p>
+    {% endif %}
+
+</body>
+</html>
