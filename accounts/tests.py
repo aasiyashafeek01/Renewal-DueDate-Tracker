@@ -2,6 +2,9 @@ from django.contrib.auth import authenticate
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
+from django.core import mail
+
+from organizations.models import Organization, OrganizationMembership
 
 from .models import User
 from .phone_utils import normalize_mobile_number
@@ -133,7 +136,7 @@ class AuthenticationViewTests(TestCase):
 
         self.assertRedirects(
             response,
-            '/',
+            '/users/create/',
             fetch_redirect_response=False,
         )
 
@@ -219,3 +222,273 @@ class AuthenticationViewTests(TestCase):
             reverse('accounts:login'),
             fetch_redirect_response=False,
         )
+
+
+class UserManagementViewTests(TestCase):
+
+    def setUp(self):
+        self.superuser = User.objects.create_user(
+            username='appadmin',
+            email='appadmin@example.com',
+            password='AdminPassword123!',
+            is_application_superuser=True,
+        )
+
+        self.org1 = Organization.objects.create(
+            name='Company One',
+            code='COMP1',
+        )
+
+        self.org2 = Organization.objects.create(
+            name='Company Two',
+            code='COMP2',
+        )
+
+        self.company_admin = User.objects.create_user(
+            username='companyadmin',
+            email='companyadmin@example.com',
+            password='AdminPassword123!',
+        )
+
+        OrganizationMembership.objects.create(
+            user=self.company_admin,
+            organization=self.org1,
+            role='company_admin',
+        )
+
+        self.regular_user = User.objects.create_user(
+            username='regularuser',
+            email='regular@example.com',
+            password='UserPassword123!',
+        )
+
+        OrganizationMembership.objects.create(
+            user=self.regular_user,
+            organization=self.org1,
+            role='regular_user',
+        )
+
+    def user_data(self, organization, role):
+        return {
+            'first_name': 'New',
+            'last_name': 'Employee',
+            'email': 'newemployee@example.com',
+            'user_id': 'EMP100',
+            'mobile_number': '',
+            'organization': organization.pk,
+            'role': role,
+        }
+
+    def test_superuser_can_create_company_admin(self):
+        self.client.force_login(self.superuser)
+
+        response = self.client.post(
+            reverse('accounts:user_create'),
+            self.user_data(self.org1, 'company_admin'),
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:user_create'),
+            fetch_redirect_response=False,
+        )
+
+        new_user = User.objects.get(email='newemployee@example.com')
+
+        self.assertTrue(new_user.must_change_password)
+
+        membership = OrganizationMembership.objects.get(
+            user=new_user,
+            organization=self.org1,
+        )
+        self.assertEqual(membership.role, 'company_admin')
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(
+            mail.outbox[0].to,
+            ['newemployee@example.com'],
+        )
+
+        temporary_password = mail.outbox[0].body.split(
+            'Temporary password: '
+        )[1].splitlines()[0]
+
+        self.assertTrue(new_user.check_password(temporary_password))
+
+    def test_company_admin_can_create_regular_user(self):
+        self.client.force_login(self.company_admin)
+
+        response = self.client.post(
+            reverse('accounts:user_create'),
+            self.user_data(self.org1, 'regular_user'),
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:user_create'),
+            fetch_redirect_response=False,
+        )
+
+        new_user = User.objects.get(email='newemployee@example.com')
+
+        membership = OrganizationMembership.objects.get(user=new_user)
+
+        self.assertEqual(membership.organization, self.org1)
+        self.assertEqual(membership.role, 'regular_user')
+
+    def test_regular_user_cannot_access_user_creation(self):
+        self.client.force_login(self.regular_user)
+
+        response = self.client.get(reverse('accounts:user_create'))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_company_admin_cannot_create_user_in_unmanaged_organization(self):
+        self.client.force_login(self.company_admin)
+
+        response = self.client.post(
+            reverse('accounts:user_create'),
+            self.user_data(self.org2, 'regular_user'),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            User.objects.filter(email='newemployee@example.com').exists()
+        )
+
+    def test_superuser_cannot_create_regular_user_directly(self):
+        self.client.force_login(self.superuser)
+
+        response = self.client.post(
+            reverse('accounts:user_create'),
+            self.user_data(self.org1, 'regular_user'),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            User.objects.filter(email='newemployee@example.com').exists()
+        )
+
+
+class ExistingUserMembershipTests(TestCase):
+    def setUp(self):
+        self.superuser = User.objects.create_user(
+            username='appadmin',
+            email='appadmin@example.com',
+            password='AdminPassword123!',
+            is_application_superuser=True,
+        )
+
+        self.org1 = Organization.objects.create(
+            name='Company One',
+            code='COMP1',
+        )
+        self.org2 = Organization.objects.create(
+            name='Company Two',
+            code='COMP2',
+        )
+
+        self.company_admin = User.objects.create_user(
+            username='companyadmin',
+            email='companyadmin@example.com',
+            password='AdminPassword123!',
+        )
+        OrganizationMembership.objects.create(
+            user=self.company_admin,
+            organization=self.org1,
+            role='company_admin',
+        )
+        OrganizationMembership.objects.create(
+            user=self.company_admin,
+            organization=self.org2,
+            role='company_admin',
+        )
+
+        self.existing_user = User.objects.create_user(
+            username='existinguser',
+            email='existing@example.com',
+            password='UserPassword123!',
+        )
+        OrganizationMembership.objects.create(
+            user=self.existing_user,
+            organization=self.org1,
+            role='regular_user',
+        )
+
+    def test_superuser_can_add_existing_user_to_another_organization(self):
+        self.client.force_login(self.superuser)
+
+        response = self.client.post(
+            reverse('accounts:user_add_membership'),
+            {
+                'email': 'existing@example.com',
+                'organization': self.org2.pk,
+                'role': 'company_admin',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:user_add_membership'),
+        )
+        self.assertTrue(
+            OrganizationMembership.objects.filter(
+                user=self.existing_user,
+                organization=self.org2,
+                role='company_admin',
+            ).exists()
+        )
+
+    def test_company_admin_can_add_existing_user_to_managed_organization(self):
+        self.client.force_login(self.company_admin)
+
+        response = self.client.post(
+            reverse('accounts:user_add_membership'),
+            {
+                'email': 'existing@example.com',
+                'organization': self.org2.pk,
+                'role': 'viewer',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:user_add_membership'),
+        )
+        self.assertTrue(
+            OrganizationMembership.objects.filter(
+                user=self.existing_user,
+                organization=self.org2,
+                role='viewer',
+            ).exists()
+        )
+
+    def test_duplicate_membership_is_rejected(self):
+        self.client.force_login(self.company_admin)
+
+        response = self.client.post(
+            reverse('accounts:user_add_membership'),
+            {
+                'email': 'existing@example.com',
+                'organization': self.org1.pk,
+                'role': 'viewer',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            OrganizationMembership.objects.filter(
+                user=self.existing_user,
+                organization=self.org1,
+            ).count(),
+            1,
+        )
+
+    def test_regular_user_cannot_add_memberships(self):
+        self.client.force_login(self.existing_user)
+
+        response = self.client.get(
+            reverse('accounts:user_add_membership')
+        )
+
+        self.assertEqual(response.status_code, 403)

@@ -51,7 +51,7 @@ MIDDLEWARE = [
 ]
 
 LOGIN_URL = '/login/'
-LOGIN_REDIRECT_URL = '/'
+LOGIN_REDIRECT_URL = '/users/create/'
 
 ROOT_URLCONF = 'browsap.urls'
 
