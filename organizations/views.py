@@ -1,16 +1,15 @@
+
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
-from django.shortcuts import get_object_or_404
+from django.shortcuts import redirect, render, get_object_or_404
 from django.views.decorators.http import require_POST
 
+from accounts.decorators import application_superuser_required
 from .forms import OrganizationForm
-
 from .models import Organization
 
-@login_required
-def organization_create(request):
 
+@application_superuser_required
+def organization_create(request):
     if request.method == 'POST':
         form = OrganizationForm(request.POST)
 
@@ -25,7 +24,6 @@ def organization_create(request):
             )
 
             return redirect('organizations:organization_create')
-
     else:
         form = OrganizationForm()
 
@@ -35,7 +33,8 @@ def organization_create(request):
         {'form': form}
     )
 
-@login_required
+
+@application_superuser_required
 def organization_update(request, pk):
     organization = get_object_or_404(Organization, pk=pk)
 
@@ -51,7 +50,6 @@ def organization_update(request, pk):
             )
 
             return redirect('organizations:organization_list')
-
     else:
         form = OrganizationForm(instance=organization)
 
@@ -64,7 +62,8 @@ def organization_update(request, pk):
         }
     )
 
-@login_required
+
+@application_superuser_required
 def organization_list(request):
     organizations = Organization.objects.all().order_by('-created_at')
 
@@ -74,7 +73,8 @@ def organization_list(request):
         {'organizations': organizations}
     )
 
-@login_required
+
+@application_superuser_required
 @require_POST
 def organization_toggle_status(request, pk):
     organization = get_object_or_404(Organization, pk=pk)

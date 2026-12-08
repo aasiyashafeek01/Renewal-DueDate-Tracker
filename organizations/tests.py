@@ -14,7 +14,8 @@ class OrganizationCreationTests(TestCase):
         self.user = User.objects.create_user(
             username='testuser',
             email='test@example.com',
-            password='TestPassword123!'
+            password='TestPassword123!',
+            is_application_superuser=True,
         )
 
     def test_organization_creation_page_requires_login(self):
@@ -38,6 +39,21 @@ class OrganizationCreationTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+
+    def test_ordinary_user_cannot_manage_organizations(self):
+        ordinary_user = User.objects.create_user(
+            username='ordinaryuser',
+            email='ordinary@example.com',
+            password='TestPassword123!',
+        )
+
+        self.client.force_login(ordinary_user)
+
+        response = self.client.get(
+            reverse('organizations:organization_list')
+        )
+
+        self.assertEqual(response.status_code, 403)
 
     def test_organization_can_be_created(self):
         self.client.login(
@@ -190,7 +206,6 @@ class OrganizationCreationTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertFalse(organization.is_active)
-
 
     def test_organization_can_be_activated(self):
         self.client.login(

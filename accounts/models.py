@@ -29,6 +29,8 @@ class User(AbstractUser):
 
     must_change_password = models.BooleanField(default=False)
 
+    is_application_superuser = models.BooleanField(default=False)
+
     def _normalize_identifiers(self):
         if self.username is not None:
             self.username = self.username.strip()
