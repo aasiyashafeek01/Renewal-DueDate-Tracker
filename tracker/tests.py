@@ -6,7 +6,9 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
+from organizations.models import Organization, OrganizationMembership
 from accounts.models import User
 from organizations.models import Organization
 from .models import AuditLog, Category, RenewalHistory, RenewalItem
@@ -176,3 +178,132 @@ class TrackerMigrationDefaultsTests(TransactionTestCase):
                 ('documents', '0002_alter_document_options_document_content_type_and_more'),
                 ('notifications', '0003_alter_notificationcontact_scope_key'),
             ])
+
+class CategoryViewTests(TestCase):
+
+    def setUp(self):
+        self.superuser = User.objects.create_user(
+            username='superadmin',
+            password='Password123!',
+            is_application_superuser=True,
+        )
+
+        self.admin = User.objects.create_user(
+            username='companyadmin',
+            password='Password123!',
+        )
+
+        self.regular = User.objects.create_user(
+            username='regularuser',
+            password='Password123!',
+        )
+
+        self.viewer = User.objects.create_user(
+            username='vieweruser',
+            password='Password123!',
+        )
+
+        self.org1 = Organization.objects.create(
+            name='Company One',
+            code='COMP1',
+            created_by=self.superuser,
+        )
+
+        self.org2 = Organization.objects.create(
+            name='Company Two',
+            code='COMP2',
+            created_by=self.superuser,
+        )
+
+        OrganizationMembership.objects.create(
+            organization=self.org1,
+            user=self.admin,
+            role='company_admin',
+        )
+
+        OrganizationMembership.objects.create(
+            organization=self.org1,
+            user=self.regular,
+            role='regular_user',
+        )
+
+        OrganizationMembership.objects.create(
+            organization=self.org1,
+            user=self.viewer,
+            role='viewer',
+        )
+
+        self.category = Category.objects.create(
+            organization=self.org1,
+            name='Insurance',
+        )
+
+    def test_company_admin_can_view_own_categories(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.get(
+            reverse('tracker:category_list', args=[self.org1.id])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Insurance')
+
+    def test_company_admin_cannot_access_other_company(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.get(
+            reverse('tracker:category_list', args=[self.org2.id])
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_company_admin_can_create_category(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse('tracker:category_create', args=[self.org1.id]),
+            {
+                'name': 'Vehicle Registration',
+                'description': 'Vehicle-related renewals',
+                'default_alert_days': 30,
+                'is_active': True,
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            Category.objects.filter(
+                organization=self.org1,
+                name='Vehicle Registration',
+            ).exists()
+        )
+
+    def test_regular_user_cannot_create_category(self):
+        self.client.force_login(self.regular)
+
+        response = self.client.get(
+            reverse('tracker:category_create', args=[self.org1.id])
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_viewer_cannot_edit_category(self):
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(
+            reverse(
+                'tracker:category_edit',
+                args=[self.org1.id, self.category.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_superuser_can_access_any_company_categories(self):
+        self.client.force_login(self.superuser)
+
+        response = self.client.get(
+            reverse('tracker:category_list', args=[self.org2.id])
+        )
+
+        self.assertEqual(response.status_code, 200)
