@@ -1,3 +1,4 @@
+from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -370,3 +371,186 @@ def item_delete(request, organization_id, pk):
 
     messages.success(request, 'Renewal item deleted successfully.')
     return redirect('tracker:item_list', organization_id=organization.id)
+
+
+@login_required
+def item_renew(request, organization_id, pk):
+    organization = get_object_or_404(
+        get_accessible_organizations(request.user),
+        pk=organization_id,
+    )
+
+    if not can_edit_items(request.user, organization):
+        raise PermissionDenied
+
+    item = get_object_or_404(
+        RenewalItem,
+        pk=pk,
+        organization=organization,
+    )
+
+    if item.status not in ['active', 'expired']:
+        messages.error(request, 'Only active or expired items can be renewed.')
+        return redirect(
+            'tracker:item_detail',
+            organization_id=organization.id,
+            pk=item.pk,
+        )
+
+    initial = {
+        'item_name': item.item_name,
+        'category': item.category_id,
+        'reference_number': item.reference_number,
+        'issue_date': date.today(),
+        'issuing_authority': item.issuing_authority,
+        'description': item.description,
+        'owner_name': item.owner_name,
+        'owner_email': item.owner_email,
+        'renewal_cost': item.renewal_cost,
+        'currency': item.currency,
+    }
+
+    form = RenewalItemForm(
+        request.POST or None,
+        organization=organization,
+        initial=initial,
+    )
+
+    # Include inactive categories belonging to this organization.
+    form.fields['category'].queryset = Category.objects.filter(
+        organization=organization,
+    ).order_by('name')
+
+    if request.method == 'POST' and form.is_valid():
+        with transaction.atomic():
+            old_item = get_object_or_404(
+                RenewalItem.objects.select_for_update(),
+                pk=pk,
+                organization=organization,
+            )
+
+            if old_item.status not in ['active', 'expired']:
+                messages.error(
+                    request,
+                    'This item can no longer be renewed.',
+                )
+                return redirect(
+                    'tracker:item_detail',
+                    organization_id=organization.id,
+                    pk=old_item.pk,
+                )
+
+            old_values = old_item.to_snapshot_dict()
+
+            new_item = form.save(commit=False)
+            new_item.organization = organization
+            new_item.created_by = request.user
+            new_item.previous_version = old_item
+            new_item.status = 'active'
+            new_item.save()
+
+            RenewalHistory.capture_from_item(
+                old_item,
+                action='renew',
+                actor=request.user,
+                renewed_to=new_item,
+                notes='Item renewed. A new record was created.',
+            )
+
+            old_item.status = 'renewed'
+            old_item.save(update_fields=['status', 'updated_at'])
+
+            AuditLog.record(
+                organization=organization,
+                user=request.user,
+                action='renew',
+                model_name='RenewalItem',
+                record_id=old_item.id,
+                old_values=old_values,
+                new_values=old_item.to_snapshot_dict(),
+                description=f'Renewed item: {old_item.item_name}. '
+                            f'New record ID: {new_item.id}',
+            )
+
+            AuditLog.record(
+                organization=organization,
+                user=request.user,
+                action='create',
+                model_name='RenewalItem',
+                record_id=new_item.id,
+                new_values=new_item.to_snapshot_dict(),
+                description=f'Created renewed record for: {old_item.item_name}',
+            )
+
+        messages.success(request, 'Item renewed successfully.')
+        return redirect(
+            'tracker:item_detail',
+            organization_id=organization.id,
+            pk=new_item.pk,
+        )
+
+    return render(request, 'tracker/item_form.html', {
+        'form': form,
+        'organization': organization,
+        'title': 'Renew Item',
+    })
+
+
+@login_required
+@require_POST
+def item_cancel(request, organization_id, pk):
+    organization = get_object_or_404(
+        get_accessible_organizations(request.user),
+        pk=organization_id,
+    )
+
+    if not can_edit_items(request.user, organization):
+        raise PermissionDenied
+
+    with transaction.atomic():
+        item = get_object_or_404(
+            RenewalItem.objects.select_for_update(),
+            pk=pk,
+            organization=organization,
+        )
+
+        if item.status not in ['active', 'expired']:
+            messages.error(
+                request,
+                'Only active or expired items can be cancelled.',
+            )
+            return redirect(
+                'tracker:item_detail',
+                organization_id=organization.id,
+                pk=item.pk,
+            )
+
+        old_values = item.to_snapshot_dict()
+
+        RenewalHistory.capture_from_item(
+            item,
+            action='cancel',
+            actor=request.user,
+            notes='Item cancellation recorded.',
+        )
+
+        item.status = 'cancelled'
+        item.save(update_fields=['status', 'updated_at'])
+
+        AuditLog.record(
+            organization=organization,
+            user=request.user,
+            action='cancel',
+            model_name='RenewalItem',
+            record_id=item.id,
+            old_values=old_values,
+            new_values=item.to_snapshot_dict(),
+            description=f'Cancelled item: {item.item_name}',
+        )
+
+    messages.success(request, 'Item cancelled successfully.')
+    return redirect(
+        'tracker:item_detail',
+        organization_id=organization.id,
+        pk=item.pk,
+    )

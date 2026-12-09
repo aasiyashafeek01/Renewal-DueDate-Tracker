@@ -52,4 +52,14 @@ urlpatterns = [
         views.item_delete,
         name='item_delete',
     ),
+    path(
+        'organizations/<int:organization_id>/items/<uuid:pk>/renew/',
+        views.item_renew,
+        name='item_renew',
+    ),
+    path(
+        'organizations/<int:organization_id>/items/<uuid:pk>/cancel/',
+        views.item_cancel,
+        name='item_cancel',
+    ),
 ]

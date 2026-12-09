@@ -532,3 +532,199 @@ class RenewalItemViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Office Insurance')
+
+    def test_regular_user_can_renew_active_item(self):
+        self.client.force_login(self.regular)
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_renew',
+                args=[self.org1.id, self.item.pk],
+            ),
+            {
+                'item_name': 'Office Insurance',
+                'category': self.category.id,
+                'reference_number': '',
+                'issue_date': date.today().isoformat(),
+                'due_date': '2028-05-01',
+                'issuing_authority': '',
+                'description': '',
+                'owner_name': '',
+                'owner_email': '',
+                'renewal_cost': '',
+                'currency': 'INR',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.status, 'renewed')
+
+        new_item = RenewalItem.objects.get(previous_version=self.item)
+        self.assertEqual(new_item.status, 'active')
+        self.assertEqual(new_item.due_date, date(2028, 5, 1))
+
+        self.assertTrue(
+            RenewalHistory.objects.filter(
+                original_item=self.item,
+                renewed_to=new_item,
+                action='renew',
+            ).exists()
+        )
+
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action='renew',
+                record_id=str(self.item.pk),
+            ).exists()
+        )
+
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action='create',
+                record_id=str(new_item.pk),
+            ).exists()
+        )
+
+    def test_regular_user_can_renew_expired_item(self):
+        self.item.status = 'expired'
+        self.item.save(update_fields=['status'])
+
+        self.client.force_login(self.regular)
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_renew',
+                args=[self.org1.id, self.item.pk],
+            ),
+            {
+                'item_name': 'Office Insurance',
+                'category': self.category.id,
+                'reference_number': '',
+                'issue_date': date.today().isoformat(),
+                'due_date': '2028-05-01',
+                'issuing_authority': '',
+                'description': '',
+                'owner_name': '',
+                'owner_email': '',
+                'renewal_cost': '',
+                'currency': 'INR',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.status, 'renewed')
+        self.assertTrue(
+            RenewalItem.objects.filter(
+                previous_version=self.item,
+            ).exists()
+        )
+
+    def test_regular_user_can_cancel_active_item(self):
+        self.client.force_login(self.regular)
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_cancel',
+                args=[self.org1.id, self.item.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.status, 'cancelled')
+        self.assertTrue(
+            RenewalItem.objects.filter(pk=self.item.pk).exists()
+        )
+
+        self.assertTrue(
+            RenewalHistory.objects.filter(
+                original_item=self.item,
+                action='cancel',
+            ).exists()
+        )
+
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action='cancel',
+                record_id=str(self.item.pk),
+            ).exists()
+        )
+
+    def test_viewer_cannot_renew_item(self):
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(
+            reverse(
+                'tracker:item_renew',
+                args=[self.org1.id, self.item.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_viewer_cannot_cancel_item(self):
+        self.client.force_login(self.viewer)
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_cancel',
+                args=[self.org1.id, self.item.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_cancelled_item_cannot_be_renewed(self):
+        self.item.status = 'cancelled'
+        self.item.save(update_fields=['status'])
+
+        self.client.force_login(self.regular)
+
+        response = self.client.get(
+            reverse(
+                'tracker:item_renew',
+                args=[self.org1.id, self.item.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            RenewalItem.objects.filter(
+                previous_version=self.item,
+            ).exists()
+        )
+        self.assertFalse(
+            RenewalHistory.objects.filter(
+                original_item=self.item,
+                action='renew',
+            ).exists()
+        )
+
+    def test_renewed_item_cannot_be_cancelled(self):
+        self.item.status = 'renewed'
+        self.item.save(update_fields=['status'])
+
+        self.client.force_login(self.regular)
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_cancel',
+                args=[self.org1.id, self.item.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.status, 'renewed')
+        self.assertFalse(
+            RenewalHistory.objects.filter(
+                original_item=self.item,
+                action='cancel',
+            ).exists()
+        )

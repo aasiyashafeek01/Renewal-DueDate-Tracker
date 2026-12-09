@@ -27,6 +27,25 @@
     <p><strong>Status:</strong> {{ item.get_status_display }}</p>
 
     {% if can_edit %}
+        {% if item.status == 'active' or item.status == 'expired' %}
+            <p>
+                <a href="{% url 'tracker:item_renew' organization.id item.pk %}">
+                    Renew Item
+                </a>
+            </p>
+
+            <form method="post"
+                  action="{% url 'tracker:item_cancel' organization.id item.pk %}">
+                {% csrf_token %}
+                <button type="submit"
+                        onclick="return confirm('Cancel this item?');">
+                    Cancel Item
+                </button>
+            </form>
+        {% endif %}
+    {% endif %}
+
+    {% if can_edit %}
         <a href="{% url 'tracker:item_edit' organization.id item.pk %}">Edit</a>
     {% endif %}
 

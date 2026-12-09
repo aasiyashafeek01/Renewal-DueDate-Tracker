@@ -320,6 +320,7 @@ class RenewalHistory(models.Model):
         ('renew', 'Renewed'),
         ('edit', 'Edited'),
         ('delete', 'Deleted'),
+        ('cancel', 'Cancelled'),
     ]
 
     organization = models.ForeignKey(
@@ -446,6 +447,7 @@ class AuditLog(models.Model):
         ('update', 'Updated'),
         ('delete', 'Deleted'),
         ('renew', 'Renewed'),
+        ('cancel', 'Cancelled'),
     ]
 
     organization = models.ForeignKey(
