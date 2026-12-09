@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Edit Notification Schedule - {{ organization.name }}</title>
+</head>
+<body>
+    <h2>Edit Weekly Digest Schedule - {{ organization.name }}</h2>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Save Schedule</button>
+        <a href="{% url 'notifications:notification_settings' organization.id %}">Cancel</a>
+    </form>
+</body>
+</html>

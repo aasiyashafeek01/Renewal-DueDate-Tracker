@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Item Contact Preferences - {{ organization.name }}</title>
+</head>
+<body>
+    <h2>Item Contact Preferences - {{ organization.name }}</h2>
+
+    <p><strong>Renewal Item:</strong> {{ contact.renewal_item.item_name }}</p>
+    <p><strong>Owner Name:</strong> {{ contact.name|default:"-" }}</p>
+    <p><strong>Owner Email:</strong> {{ contact.email }}</p>
+    <p>
+        <em>Owner name and email are managed on the
+        <a href="{% url 'tracker:item_edit' organization.id contact.renewal_item_id %}">Renewal Item</a>.</em>
+    </p>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Save Preferences</button>
+        <a href="{% url 'notifications:notification_settings' organization.id %}">Cancel</a>
+    </form>
+</body>
+</html>

@@ -236,8 +236,11 @@ class NotificationContact(models.Model):
             self.clean()
             self.scope_key = self.build_scope_key()
 
+        is_new = self._state.adding
         with transaction.atomic():
             super().save(*args, **kwargs)
+            if is_new:
+                NotificationPreference.objects.get_or_create(contact=self)
 
 
 class NotificationPreference(models.Model):

@@ -14,7 +14,8 @@
     {% endif %}
 
     {% if can_manage %}
-        <a href="{% url 'tracker:category_create' organization.id %}">Add Category</a>
+        <a href="{% url 'tracker:category_create' organization.id %}">Add Category</a> |
+        <a href="{% url 'notifications:notification_settings' organization.id %}">Notification Settings</a>
     {% endif %}
 
     <table border="1" cellpadding="8">

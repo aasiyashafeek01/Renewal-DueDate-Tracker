@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 import hashlib
 from importlib import import_module
 from types import SimpleNamespace
@@ -9,11 +9,20 @@ from django.db import connection
 from django.db.backends.mysql.validation import DatabaseValidation
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
+from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import User
-from organizations.models import Organization
-from tracker.models import Category, RenewalItem
-from .models import NotificationContact, build_contact_scope_key
+from organizations.models import Organization, OrganizationMembership
+from tracker.models import AuditLog, Category, RenewalItem
+from .models import (
+    NotificationContact,
+    NotificationLog,
+    NotificationPreference,
+    NotificationQueue,
+    NotificationSchedule,
+    build_contact_scope_key,
+)
 
 
 class NotificationContactTests(TestCase):
@@ -226,6 +235,30 @@ class NotificationContactTests(TestCase):
             self.item.status = 'renewed'
             self.item.save(update_fields=['status'])
             mocked_sync.assert_not_called()
+
+    def test_default_preference_created_automatically_for_new_contacts(self):
+        contact = NotificationContact.objects.create(
+            organization=self.org,
+            level='organization',
+            name='Org Alerts',
+            email='alerts@abc.com',
+        )
+        pref = NotificationPreference.objects.get(contact=contact)
+        self.assertEqual(pref.frequency, 'weekly')
+        self.assertEqual(pref.grouping, 'all')
+        self.assertTrue(pref.is_enabled)
+
+        self.item.owner_name = 'Driver Kumar'
+        self.item.owner_email = 'kumar@abc.com'
+        self.item.save()
+        item_contact = NotificationContact.objects.get(
+            level='item',
+            renewal_item=self.item,
+            email='kumar@abc.com',
+        )
+        self.assertEqual(item_contact.preference.frequency, 'weekly')
+        self.assertEqual(item_contact.preference.grouping, 'all')
+        self.assertTrue(item_contact.preference.is_enabled)
 
 
 class NotificationMigrationPreflightTests(TransactionTestCase):
@@ -440,3 +473,582 @@ class NotificationMigration0003Tests(TransactionTestCase):
             UserModel.objects.all().delete()
             executor = MigrationExecutor(connection)
             executor.migrate([('notifications', '0003_alter_notificationcontact_scope_key')])
+
+
+class NotificationStage1ViewsTests(TestCase):
+
+    def setUp(self):
+        self.superuser = User.objects.create_user(
+            username='super',
+            email='super@example.com',
+            password='Password123!',
+            is_application_superuser=True,
+        )
+        self.admin1 = User.objects.create_user(
+            username='admin1',
+            email='admin1@example.com',
+            password='Password123!',
+        )
+        self.regular1 = User.objects.create_user(
+            username='regular1',
+            email='regular1@example.com',
+            password='Password123!',
+        )
+        self.viewer1 = User.objects.create_user(
+            username='viewer1',
+            email='viewer1@example.com',
+            password='Password123!',
+        )
+        self.outsider = User.objects.create_user(
+            username='outsider',
+            email='outsider@example.com',
+            password='Password123!',
+        )
+
+        self.org1 = Organization.objects.create(name='Org One', code='ORG1', created_by=self.superuser)
+        self.org2 = Organization.objects.create(name='Org Two', code='ORG2', created_by=self.superuser)
+
+        OrganizationMembership.objects.create(organization=self.org1, user=self.admin1, role='company_admin')
+        OrganizationMembership.objects.create(organization=self.org1, user=self.regular1, role='regular_user')
+        OrganizationMembership.objects.create(organization=self.org1, user=self.viewer1, role='viewer')
+        OrganizationMembership.objects.create(organization=self.org2, user=self.outsider, role='company_admin')
+
+        self.cat1 = Category.objects.create(organization=self.org1, name='Fleet')
+        self.cat2 = Category.objects.create(organization=self.org2, name='Other Cat')
+        self.item1 = RenewalItem.objects.create(
+            organization=self.org1,
+            category=self.cat1,
+            item_name='Truck Permit',
+            due_date=date(2027, 1, 20),
+            owner_name='Mr. Kumar',
+            owner_email='kumar@org1.com',
+            created_by=self.admin1,
+        )
+
+    def test_access_control_and_multi_org_isolation(self):
+        url = reverse('notifications:notification_settings', args=[self.org1.id])
+
+        # Anonymous redirected to login
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 302)
+
+        # Regular user & viewer blocked (403)
+        self.client.force_login(self.regular1)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse('notifications:schedule_edit', args=[self.org1.id])).status_code,
+            403,
+        )
+
+        self.client.force_login(self.viewer1)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse('notifications:notification_logs', args=[self.org1.id])).status_code,
+            403,
+        )
+
+        # Outsider company admin of org2 gets 404 on org1
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+        # Company admin of org1 and superuser can access org1
+        self.client.force_login(self.admin1)
+        resp_admin = self.client.get(url)
+        self.assertEqual(resp_admin.status_code, 200)
+        self.assertContains(resp_admin, 'Action required:')
+
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_schedule_auto_provisioned_and_editable_with_validation(self):
+        self.client.force_login(self.admin1)
+        schedule_url = reverse('notifications:schedule_edit', args=[self.org1.id])
+
+        resp = self.client.get(schedule_url)
+        self.assertEqual(resp.status_code, 200)
+        schedule = NotificationSchedule.objects.get(organization=self.org1)
+        self.assertEqual(schedule.digest_day, 'sunday')
+        self.assertEqual(schedule.look_ahead_days, 30)
+
+        # Invalid look_ahead_days=0 rejected
+        bad_resp = self.client.post(schedule_url, {
+            'digest_day': 'monday',
+            'digest_time': '09:30',
+            'look_ahead_days': 0,
+            'is_enabled': 'on',
+        })
+        self.assertEqual(bad_resp.status_code, 200)
+        schedule.refresh_from_db()
+        self.assertEqual(schedule.digest_day, 'sunday')
+
+        # Valid update persists and records AuditLog
+        ok_resp = self.client.post(schedule_url, {
+            'digest_day': 'friday',
+            'digest_time': '09:30',
+            'look_ahead_days': 45,
+            'is_enabled': 'on',
+        })
+        self.assertRedirects(
+            ok_resp,
+            reverse('notifications:notification_settings', args=[self.org1.id]),
+        )
+        schedule.refresh_from_db()
+        self.assertEqual(schedule.digest_day, 'friday')
+        self.assertEqual(schedule.look_ahead_days, 45)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                organization=self.org1,
+                model_name='NotificationSchedule',
+                action='update',
+            ).exists()
+        )
+
+    def test_org_and_category_contacts_crud_and_cross_org_category_rejected(self):
+        self.client.force_login(self.admin1)
+        org_create_url = reverse('notifications:org_contact_create', args=[self.org1.id])
+        cat_create_url = reverse('notifications:category_contact_create', args=[self.org1.id])
+
+        # Create org-level contact with preference
+        resp = self.client.post(org_create_url, {
+            'name': 'Org Primary',
+            'email': 'Primary@Org1.com',
+            'is_active': 'on',
+            'frequency': 'daily',
+            'grouping': 'category',
+            'alerts_enabled': 'on',
+        })
+        self.assertRedirects(
+            resp,
+            reverse('notifications:notification_settings', args=[self.org1.id]),
+        )
+        org_contact = NotificationContact.objects.get(
+            organization=self.org1,
+            level='organization',
+            email='primary@org1.com',
+        )
+        self.assertEqual(org_contact.preference.frequency, 'daily')
+        self.assertEqual(org_contact.preference.grouping, 'category')
+
+        # Duplicate org contact shows form error
+        dup_resp = self.client.post(org_create_url, {
+            'name': 'Dup',
+            'email': 'PRIMARY@org1.com',
+            'is_active': 'on',
+            'frequency': 'weekly',
+            'grouping': 'all',
+            'alerts_enabled': 'on',
+        })
+        self.assertEqual(dup_resp.status_code, 200)
+        self.assertEqual(
+            NotificationContact.objects.filter(organization=self.org1, level='organization').count(),
+            1,
+        )
+
+        # Cross-org category rejected
+        cross_resp = self.client.post(cat_create_url, {
+            'category': self.cat2.id,
+            'name': 'Bad Cat',
+            'email': 'bad@org1.com',
+            'is_active': 'on',
+            'frequency': 'weekly',
+            'grouping': 'item',
+            'alerts_enabled': 'on',
+        })
+        self.assertEqual(cross_resp.status_code, 200)
+        self.assertFalse(
+            NotificationContact.objects.filter(email='bad@org1.com').exists()
+        )
+
+        # Valid category contact created and editable
+        cat_resp = self.client.post(cat_create_url, {
+            'category': self.cat1.id,
+            'name': 'Vivek',
+            'email': 'vivek@org1.com',
+            'is_active': 'on',
+            'frequency': 'weekly',
+            'grouping': 'item',
+            'alerts_enabled': 'on',
+        })
+        self.assertEqual(cat_resp.status_code, 302)
+        cat_contact = NotificationContact.objects.get(
+            organization=self.org1,
+            level='category',
+            email='vivek@org1.com',
+        )
+        self.assertEqual(cat_contact.preference.grouping, 'item')
+
+        edit_resp = self.client.post(
+            reverse('notifications:contact_edit', args=[self.org1.id, cat_contact.pk]),
+            {
+                'category': self.cat1.id,
+                'name': 'Vivek Fleet',
+                'email': 'vivek.fleet@org1.com',
+                'is_active': 'on',
+                'frequency': 'monthly',
+                'grouping': 'all',
+                'alerts_enabled': '',
+            },
+        )
+        self.assertEqual(edit_resp.status_code, 302)
+        cat_contact.refresh_from_db()
+        self.assertEqual(cat_contact.name, 'Vivek Fleet')
+        self.assertEqual(cat_contact.email, 'vivek.fleet@org1.com')
+        self.assertEqual(cat_contact.preference.frequency, 'monthly')
+        self.assertFalse(cat_contact.preference.is_enabled)
+
+    def test_cannot_deactivate_or_delete_last_active_org_contact(self):
+        self.client.force_login(self.admin1)
+        c1 = NotificationContact.objects.create(
+            organization=self.org1,
+            level='organization',
+            name='Only Org Owner',
+            email='only@org1.com',
+            is_active=True,
+        )
+
+        # Toggle blocked
+        toggle_resp = self.client.post(
+            reverse('notifications:contact_toggle_status', args=[self.org1.id, c1.pk])
+        )
+        self.assertEqual(toggle_resp.status_code, 302)
+        c1.refresh_from_db()
+        self.assertTrue(c1.is_active)
+
+        # Edit unchecking is_active blocked
+        edit_resp = self.client.post(
+            reverse('notifications:contact_edit', args=[self.org1.id, c1.pk]),
+            {
+                'name': 'Only Org Owner',
+                'email': 'only@org1.com',
+                'is_active': '',
+                'frequency': 'weekly',
+                'grouping': 'all',
+                'alerts_enabled': 'on',
+            },
+        )
+        self.assertEqual(edit_resp.status_code, 200)
+        c1.refresh_from_db()
+        self.assertTrue(c1.is_active)
+
+        # Delete blocked
+        del_resp = self.client.post(
+            reverse('notifications:contact_delete', args=[self.org1.id, c1.pk])
+        )
+        self.assertEqual(del_resp.status_code, 302)
+        self.assertTrue(NotificationContact.objects.filter(pk=c1.pk).exists())
+
+        # Adding a second active org contact allows deactivating/deleting the first
+        c2 = NotificationContact.objects.create(
+            organization=self.org1,
+            level='organization',
+            name='Second Org Owner',
+            email='second@org1.com',
+            is_active=True,
+        )
+        self.client.post(reverse('notifications:contact_toggle_status', args=[self.org1.id, c1.pk]))
+        c1.refresh_from_db()
+        self.assertFalse(c1.is_active)
+        self.assertTrue(c2.is_active)
+
+    def test_item_contact_preferences_editable_without_mutating_item_owner(self):
+        self.client.force_login(self.admin1)
+        item_contact = NotificationContact.objects.get(
+            organization=self.org1,
+            level='item',
+            renewal_item=self.item1,
+        )
+
+        # Direct toggle & delete on item-level contact are rejected
+        self.client.post(reverse('notifications:contact_toggle_status', args=[self.org1.id, item_contact.pk]))
+        item_contact.refresh_from_db()
+        self.assertTrue(item_contact.is_active)
+
+        self.client.post(reverse('notifications:contact_delete', args=[self.org1.id, item_contact.pk]))
+        self.assertTrue(NotificationContact.objects.filter(pk=item_contact.pk).exists())
+
+        # Updating preference works and preserves item owner fields
+        resp = self.client.post(
+            reverse('notifications:contact_edit', args=[self.org1.id, item_contact.pk]),
+            {
+                'frequency': 'daily',
+                'grouping': 'item',
+                'is_enabled': 'on',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        item_contact.refresh_from_db()
+        self.item1.refresh_from_db()
+        self.assertEqual(item_contact.preference.frequency, 'daily')
+        self.assertEqual(item_contact.preference.grouping, 'item')
+        self.assertEqual(self.item1.owner_name, 'Mr. Kumar')
+        self.assertEqual(self.item1.owner_email, 'kumar@org1.com')
+
+    def test_notification_logs_scoped_to_organization_and_filterable(self):
+        NotificationLog.objects.create(
+            organization=self.org1,
+            recipient_email='kumar@org1.com',
+            notification_type='weekly',
+            subject='Org1 Weekly Digest',
+            status='sent',
+        )
+        NotificationLog.objects.create(
+            organization=self.org1,
+            recipient_email='fail@org1.com',
+            notification_type='immediate',
+            subject='Org1 Failed Alert',
+            status='failed',
+            error_message='SMTP error',
+        )
+        NotificationLog.objects.create(
+            organization=self.org2,
+            recipient_email='secret@org2.com',
+            notification_type='weekly',
+            subject='Org2 Confidential Digest',
+            status='sent',
+        )
+
+        self.client.force_login(self.admin1)
+        logs_url = reverse('notifications:notification_logs', args=[self.org1.id])
+        resp = self.client.get(logs_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Org1 Weekly Digest')
+        self.assertContains(resp, 'Org1 Failed Alert')
+        self.assertNotContains(resp, 'Org2 Confidential Digest')
+
+        failed_resp = self.client.get(f'{logs_url}?status=failed')
+        self.assertContains(failed_resp, 'Org1 Failed Alert')
+        self.assertNotContains(failed_resp, 'Org1 Weekly Digest')
+
+    def test_cannot_create_inactive_org_contact_when_no_active_org_contact_exists(self):
+        self.client.force_login(self.admin1)
+        org_create_url = reverse('notifications:org_contact_create', args=[self.org1.id])
+
+        resp = self.client.post(org_create_url, {
+            'name': 'Inactive First',
+            'email': 'inactive.first@org1.com',
+            'is_active': '',
+            'frequency': 'weekly',
+            'grouping': 'all',
+            'alerts_enabled': 'on',
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(
+            NotificationContact.objects.filter(email='inactive.first@org1.com').exists()
+        )
+
+        # Once an active org contact exists, creating an additional inactive org contact is allowed
+        NotificationContact.objects.create(
+            organization=self.org1,
+            level='organization',
+            name='Active Primary',
+            email='active.primary@org1.com',
+            is_active=True,
+        )
+        ok_resp = self.client.post(org_create_url, {
+            'name': 'Backup Inactive',
+            'email': 'backup.inactive@org1.com',
+            'is_active': '',
+            'frequency': 'weekly',
+            'grouping': 'all',
+            'alerts_enabled': 'on',
+        })
+        self.assertEqual(ok_resp.status_code, 302)
+        backup = NotificationContact.objects.get(email='backup.inactive@org1.com')
+        self.assertFalse(backup.is_active)
+
+    def test_invalid_email_rejected_on_contact_creation(self):
+        self.client.force_login(self.admin1)
+        resp = self.client.post(
+            reverse('notifications:org_contact_create', args=[self.org1.id]),
+            {
+                'name': 'Bad Email',
+                'email': 'not-an-email',
+                'is_active': 'on',
+                'frequency': 'weekly',
+                'grouping': 'all',
+                'alerts_enabled': 'on',
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(NotificationContact.objects.filter(name='Bad Email').exists())
+
+    def test_existing_contact_without_preference_renders_correctly_on_settings_page(self):
+        contact = NotificationContact.objects.create(
+            organization=self.org1,
+            level='organization',
+            name='Legacy Contact',
+            email='legacy@org1.com',
+        )
+        NotificationPreference.objects.filter(contact=contact).delete()
+        self.assertFalse(NotificationPreference.objects.filter(contact=contact).exists())
+
+        self.client.force_login(self.admin1)
+        resp = self.client.get(
+            reverse('notifications:notification_settings', args=[self.org1.id])
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(NotificationPreference.objects.filter(contact=contact).exists())
+        self.assertContains(resp, 'legacy@org1.com')
+        self.assertContains(resp, 'Weekly')
+        self.assertContains(resp, 'All alerts in one email')
+
+    def test_edit_contact_without_existing_preference_records_default_old_values(self):
+        self.client.force_login(self.admin1)
+
+        contact = NotificationContact.objects.create(
+            organization=self.org1,
+            level='organization',
+            name='Legacy Owner',
+            email='legacy.owner@org1.com',
+        )
+
+        # Simulate an older contact with no saved preference.
+        NotificationPreference.objects.filter(contact=contact).delete()
+
+        resp = self.client.post(
+            reverse('notifications:contact_edit', args=[self.org1.id, contact.pk]),
+            {
+                'name': 'Updated Legacy Owner',
+                'email': 'updated.legacy@org1.com',
+                'is_active': 'on',
+                'frequency': 'monthly',
+                'grouping': 'category',
+                'alerts_enabled': '',
+            },
+        )
+
+        self.assertEqual(resp.status_code, 302)
+
+        log = AuditLog.objects.get(
+            organization=self.org1,
+            model_name='NotificationContact',
+            action='update',
+            record_id=str(contact.pk),
+        )
+
+        # Missing preference should be recreated with defaults before editing.
+        self.assertEqual(log.old_values['frequency'], 'weekly')
+        self.assertEqual(log.old_values['grouping'], 'all')
+        self.assertTrue(log.old_values['alerts_enabled'])
+
+        self.assertEqual(log.new_values['frequency'], 'monthly')
+        self.assertEqual(log.new_values['grouping'], 'category')
+        self.assertFalse(log.new_values['alerts_enabled'])
+        self.assertEqual(log.new_values['email'], 'updated.legacy@org1.com')
+
+    def test_contact_and_preference_edits_record_accurate_audit_log_old_and_new_values(self):
+        self.client.force_login(self.admin1)
+        org_contact = NotificationContact.objects.create(
+            organization=self.org1,
+            level='organization',
+            name='Org Owner',
+            email='owner@org1.com',
+        )
+
+        # Edit org contact and its preference
+        resp = self.client.post(
+            reverse('notifications:contact_edit', args=[self.org1.id, org_contact.pk]),
+            {
+                'name': 'Org Owner Updated',
+                'email': 'owner.updated@org1.com',
+                'is_active': 'on',
+                'frequency': 'daily',
+                'grouping': 'category',
+                'alerts_enabled': '',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+
+        edit_log = AuditLog.objects.filter(
+            organization=self.org1,
+            model_name='NotificationContact',
+            action='update',
+            record_id=str(org_contact.pk),
+        ).first()
+        self.assertIsNotNone(edit_log)
+        self.assertEqual(edit_log.old_values['email'], 'owner@org1.com')
+        self.assertEqual(edit_log.old_values['frequency'], 'weekly')
+        self.assertEqual(edit_log.old_values['grouping'], 'all')
+        self.assertTrue(edit_log.old_values['alerts_enabled'])
+        self.assertEqual(edit_log.new_values['email'], 'owner.updated@org1.com')
+        self.assertEqual(edit_log.new_values['frequency'], 'daily')
+        self.assertEqual(edit_log.new_values['grouping'], 'category')
+        self.assertFalse(edit_log.new_values['alerts_enabled'])
+
+        # Edit item contact preference
+        item_contact = NotificationContact.objects.get(
+            organization=self.org1,
+            level='item',
+            renewal_item=self.item1,
+        )
+        item_resp = self.client.post(
+            reverse('notifications:contact_edit', args=[self.org1.id, item_contact.pk]),
+            {
+                'frequency': 'monthly',
+                'grouping': 'item',
+                'is_enabled': 'on',
+            },
+        )
+        self.assertEqual(item_resp.status_code, 302)
+        pref_log = AuditLog.objects.filter(
+            organization=self.org1,
+            model_name='NotificationPreference',
+            action='update',
+            record_id=str(item_contact.preference.pk),
+        ).first()
+        self.assertIsNotNone(pref_log)
+        self.assertEqual(pref_log.old_values['frequency'], 'weekly')
+        self.assertEqual(pref_log.new_values['frequency'], 'monthly')
+        self.assertEqual(pref_log.new_values['grouping'], 'item')
+
+    def test_notification_queue_view_is_org_scoped_role_protected_and_filterable(self):
+        now = timezone.now()
+        NotificationQueue.objects.create(
+            organization=self.org1,
+            renewal_item=self.item1,
+            recipient_email='kumar@org1.com',
+            notification_type='immediate',
+            status='pending',
+            scheduled_at=now + timedelta(hours=1),
+            deduplication_key='q-org1-pending',
+        )
+        NotificationQueue.objects.create(
+            organization=self.org1,
+            recipient_email='admin@org1.com',
+            notification_type='weekly',
+            status='failed',
+            scheduled_at=now - timedelta(hours=1),
+            deduplication_key='q-org1-failed',
+            error_message='Connection timeout',
+        )
+        NotificationQueue.objects.create(
+            organization=self.org2,
+            recipient_email='secret@org2.com',
+            notification_type='weekly',
+            status='pending',
+            scheduled_at=now + timedelta(hours=1),
+            deduplication_key='q-org2-pending',
+        )
+
+        queue_url = reverse('notifications:notification_queue', args=[self.org1.id])
+
+        # Regular user & viewer blocked (403); outsider gets 404
+        self.client.force_login(self.regular1)
+        self.assertEqual(self.client.get(queue_url).status_code, 403)
+        self.client.force_login(self.viewer1)
+        self.assertEqual(self.client.get(queue_url).status_code, 403)
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(queue_url).status_code, 404)
+
+        # Company admin sees only org1 queue entries
+        self.client.force_login(self.admin1)
+        resp = self.client.get(queue_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'kumar@org1.com')
+        self.assertContains(resp, 'admin@org1.com')
+        self.assertNotContains(resp, 'secret@org2.com')
+
+        # Status and type filtering
+        filtered = self.client.get(f'{queue_url}?status=failed&type=weekly')
+        self.assertContains(filtered, 'admin@org1.com')
+        self.assertNotContains(filtered, 'kumar@org1.com')

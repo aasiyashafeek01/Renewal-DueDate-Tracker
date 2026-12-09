@@ -10,6 +10,9 @@
 
     <p>
         <a href="{% url 'tracker:category_list' organization.id %}">Categories</a>
+        {% if can_manage %}
+            | <a href="{% url 'notifications:notification_settings' organization.id %}">Notification Settings</a>
+        {% endif %}
     </p>
 
     {% if can_manage %}

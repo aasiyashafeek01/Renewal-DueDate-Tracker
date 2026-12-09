@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Notification Settings - {{ organization.name }}</title>
+</head>
+<body>
+    <h1>Notification Settings - {{ organization.name }}</h1>
+
+    <p>
+        <a href="{% url 'tracker:item_list' organization.id %}">Back to Items</a> |
+        <a href="{% url 'tracker:category_list' organization.id %}">Categories</a> |
+        <a href="{% url 'notifications:notification_logs' organization.id %}">Delivery Logs</a> |
+        <a href="{% url 'notifications:notification_queue' organization.id %}">Notification Queue</a>
+    </p>
+
+    {% if messages %}
+        {% for message in messages %}
+            <p><strong>{{ message }}</strong></p>
+        {% endfor %}
+    {% endif %}
+
+    {% if active_org_contact_count == 0 %}
+        <p style="color: #b00020;">
+            <strong>Action required:</strong> This organization currently has no active
+            organization-level notification contact. Please add one below.
+        </p>
+    {% endif %}
+
+    <h2>Weekly Digest Schedule</h2>
+    <p>
+        <strong>Status:</strong> {{ schedule.is_enabled|yesno:"Enabled,Disabled" }} |
+        <strong>Day:</strong> {{ schedule.get_digest_day_display }} |
+        <strong>Time:</strong> {{ schedule.digest_time }} |
+        <strong>Digest Look-Ahead Window:</strong> {{ schedule.look_ahead_days }} days
+    </p>
+    <p>
+        <a href="{% url 'notifications:schedule_edit' organization.id %}">Edit Schedule</a>
+    </p>
+
+    <hr>
+
+    <h2>Organization-Level Contacts (Mandatory)</h2>
+    <p>
+        <a href="{% url 'notifications:org_contact_create' organization.id %}">Add Organization Contact</a>
+    </p>
+    <table border="1" cellpadding="8">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Frequency</th>
+                <th>Grouping</th>
+                <th>Alerts Enabled</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for contact in org_contacts %}
+                <tr>
+                    <td>{{ contact.name }}</td>
+                    <td>{{ contact.email }}</td>
+                    <td>{{ contact.preference.get_frequency_display }}</td>
+                    <td>{{ contact.preference.get_grouping_display }}</td>
+                    <td>{{ contact.preference.is_enabled|yesno:"Yes,No" }}</td>
+                    <td>{{ contact.is_active|yesno:"Active,Inactive" }}</td>
+                    <td>
+                        <a href="{% url 'notifications:contact_edit' organization.id contact.pk %}">Edit</a>
+                        <form method="post" action="{% url 'notifications:contact_toggle_status' organization.id contact.pk %}" style="display:inline;">
+                            {% csrf_token %}
+                            <button type="submit">{{ contact.is_active|yesno:"Deactivate,Activate" }}</button>
+                        </form>
+                        <form method="post" action="{% url 'notifications:contact_delete' organization.id contact.pk %}" style="display:inline;">
+                            {% csrf_token %}
+                            <button type="submit" onclick="return confirm('Delete this contact?');">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7">No organization-level contacts configured.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <hr>
+
+    <h2>Category-Level Contacts (Optional)</h2>
+    <p>
+        <a href="{% url 'notifications:category_contact_create' organization.id %}">Add Category Contact</a>
+    </p>
+    <table border="1" cellpadding="8">
+        <thead>
+            <tr>
+                <th>Category</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Frequency</th>
+                <th>Grouping</th>
+                <th>Alerts Enabled</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for contact in category_contacts %}
+                <tr>
+                    <td>{{ contact.category.name }}</td>
+                    <td>{{ contact.name }}</td>
+                    <td>{{ contact.email }}</td>
+                    <td>{{ contact.preference.get_frequency_display }}</td>
+                    <td>{{ contact.preference.get_grouping_display }}</td>
+                    <td>{{ contact.preference.is_enabled|yesno:"Yes,No" }}</td>
+                    <td>{{ contact.is_active|yesno:"Active,Inactive" }}</td>
+                    <td>
+                        <a href="{% url 'notifications:contact_edit' organization.id contact.pk %}">Edit</a>
+                        <form method="post" action="{% url 'notifications:contact_toggle_status' organization.id contact.pk %}" style="display:inline;">
+                            {% csrf_token %}
+                            <button type="submit">{{ contact.is_active|yesno:"Deactivate,Activate" }}</button>
+                        </form>
+                        <form method="post" action="{% url 'notifications:contact_delete' organization.id contact.pk %}" style="display:inline;">
+                            {% csrf_token %}
+                            <button type="submit" onclick="return confirm('Delete this contact?');">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8">No category-level contacts configured.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <hr>
+
+    <h2>Item-Level Contacts (Synced from Renewal Items)</h2>
+    <table border="1" cellpadding="8">
+        <thead>
+            <tr>
+                <th>Renewal Item</th>
+                <th>Owner Name</th>
+                <th>Email</th>
+                <th>Frequency</th>
+                <th>Grouping</th>
+                <th>Alerts Enabled</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for contact in item_contacts %}
+                <tr>
+                    <td>
+                        <a href="{% url 'tracker:item_detail' organization.id contact.renewal_item_id %}">
+                            {{ contact.renewal_item.item_name }}
+                        </a>
+                    </td>
+                    <td>{{ contact.name|default:"-" }}</td>
+                    <td>{{ contact.email }}</td>
+                    <td>{{ contact.preference.get_frequency_display }}</td>
+                    <td>{{ contact.preference.get_grouping_display }}</td>
+                    <td>{{ contact.preference.is_enabled|yesno:"Yes,No" }}</td>
+                    <td>{{ contact.is_active|yesno:"Active,Inactive" }}</td>
+                    <td>
+                        <a href="{% url 'notifications:contact_edit' organization.id contact.pk %}">Preferences</a>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8">No item-level contacts synchronized yet.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>
