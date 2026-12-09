@@ -1,0 +1,48 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ item.item_name }}</title>
+</head>
+<body>
+    <h1>{{ item.item_name }}</h1>
+
+    <p><strong>Organization:</strong> {{ organization.name }}</p>
+    <p><strong>Category:</strong> {{ item.category.name }}</p>
+    <p><strong>Reference Number:</strong> {{ item.reference_number|default:"-" }}</p>
+    <p><strong>Issue Date:</strong> {{ item.issue_date|default:"-" }}</p>
+    <p><strong>Due Date:</strong> {{ item.due_date }}</p>
+    <p><strong>Issuing Authority:</strong> {{ item.issuing_authority|default:"-" }}</p>
+    <p><strong>Description:</strong> {{ item.description|default:"-" }}</p>
+    <p><strong>Owner:</strong> {{ item.owner_name|default:"-" }}</p>
+    <p><strong>Owner Email:</strong> {{ item.owner_email|default:"-" }}</p>
+    <p><strong>Renewal Cost:</strong>
+        {% if item.renewal_cost is not None %}
+            {{ item.renewal_cost }} {{ item.currency }}
+        {% else %}
+            -
+        {% endif %}
+    </p>
+    <p><strong>Status:</strong> {{ item.get_status_display }}</p>
+
+    {% if can_edit %}
+        <a href="{% url 'tracker:item_edit' organization.id item.pk %}">Edit</a>
+    {% endif %}
+
+    {% if can_manage %}
+        <form method="post"
+              action="{% url 'tracker:item_delete' organization.id item.pk %}">
+            {% csrf_token %}
+            <button type="submit"
+                    onclick="return confirm('Delete this item?');">
+                Delete
+            </button>
+        </form>
+    {% endif %}
+
+    <p>
+        <a href="{% url 'tracker:item_list' organization.id %}">Back to Items</a>
+    </p>
+</body>
+</html>

@@ -307,3 +307,228 @@ class CategoryViewTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+
+
+class RenewalItemViewTests(TestCase):
+
+    def setUp(self):
+        self.superuser = User.objects.create_user(
+            username='item_superuser',
+            password='Password123!',
+            is_application_superuser=True,
+        )
+        self.admin = User.objects.create_user(
+            username='item_admin',
+            password='Password123!',
+        )
+        self.regular = User.objects.create_user(
+            username='item_regular',
+            password='Password123!',
+        )
+        self.viewer = User.objects.create_user(
+            username='item_viewer',
+            password='Password123!',
+        )
+
+        self.org1 = Organization.objects.create(
+            name='Item Company One',
+            code='ITEM1',
+            created_by=self.superuser,
+        )
+        self.org2 = Organization.objects.create(
+            name='Item Company Two',
+            code='ITEM2',
+            created_by=self.superuser,
+        )
+
+        for user, role in [
+            (self.admin, 'company_admin'),
+            (self.regular, 'regular_user'),
+            (self.viewer, 'viewer'),
+        ]:
+            OrganizationMembership.objects.create(
+                organization=self.org1,
+                user=user,
+                role=role,
+            )
+
+        self.category = Category.objects.create(
+            organization=self.org1,
+            name='Insurance',
+        )
+
+        self.item = RenewalItem.objects.create(
+            organization=self.org1,
+            category=self.category,
+            item_name='Office Insurance',
+            due_date=date(2027, 5, 1),
+            created_by=self.admin,
+        )
+
+    def test_admin_can_create_item(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse('tracker:item_create', args=[self.org1.id]),
+            {
+                'item_name': 'Vehicle Insurance',
+                'category': self.category.id,
+                'reference_number': 'INS-100',
+                'issue_date': '2026-05-01',
+                'due_date': '2027-05-01',
+                'issuing_authority': 'Insurance Company',
+                'description': 'Vehicle cover',
+                'owner_name': 'Riya',
+                'owner_email': 'riya@example.com',
+                'renewal_cost': '15000.00',
+                'currency': 'INR',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            RenewalItem.objects.filter(
+                organization=self.org1,
+                item_name='Vehicle Insurance',
+            ).exists()
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action='create',
+                model_name='RenewalItem',
+            ).exists()
+        )
+
+    def test_regular_user_cannot_create_item(self):
+        self.client.force_login(self.regular)
+
+        response = self.client.get(
+            reverse('tracker:item_create', args=[self.org1.id])
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_regular_user_can_edit_item(self):
+        self.client.force_login(self.regular)
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_edit',
+                args=[self.org1.id, self.item.pk],
+            ),
+            {
+                'item_name': 'Updated Office Insurance',
+                'category': self.category.id,
+                'reference_number': '',
+                'issue_date': '',
+                'due_date': '2027-06-01',
+                'issuing_authority': '',
+                'description': 'Updated details',
+                'owner_name': '',
+                'owner_email': '',
+                'renewal_cost': '',
+                'currency': 'INR',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.item_name, 'Updated Office Insurance')
+        self.assertTrue(
+            RenewalHistory.objects.filter(
+                original_item=self.item,
+                action='edit',
+            ).exists()
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(action='update').exists()
+        )
+
+    def test_viewer_cannot_edit_item(self):
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(
+            reverse(
+                'tracker:item_edit',
+                args=[self.org1.id, self.item.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_viewer_can_view_item(self):
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(
+            reverse(
+                'tracker:item_detail',
+                args=[self.org1.id, self.item.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Office Insurance')
+
+    def test_admin_cannot_view_another_organizations_item(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.get(
+            reverse(
+                'tracker:item_detail',
+                args=[self.org2.id, self.item.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_admin_can_delete_item_and_history_is_preserved(self):
+        self.client.force_login(self.admin)
+        item_id = self.item.pk
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_delete',
+                args=[self.org1.id, item_id],
+            )
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(RenewalItem.objects.filter(pk=item_id).exists())
+
+        history = RenewalHistory.objects.get(
+            item_name='Office Insurance',
+            action='delete',
+        )
+        self.assertIsNone(history.original_item)
+
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action='delete',
+                record_id=str(item_id),
+            ).exists()
+        )
+
+    def test_regular_user_cannot_delete_item(self):
+        self.client.force_login(self.regular)
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_delete',
+                args=[self.org1.id, self.item.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(RenewalItem.objects.filter(pk=self.item.pk).exists())
+
+    def test_search_filters_items(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.get(
+            reverse('tracker:item_list', args=[self.org1.id]),
+            {'q': 'Office Insurance'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Office Insurance')
