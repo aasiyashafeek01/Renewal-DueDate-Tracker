@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Renewal & DueDate Tracker{% endblock %}</title>
+</head>
+<body>
+
+    <header>
+        <h2>Renewal & DueDate Tracker</h2>
+
+        {% if request.user.is_authenticated %}
+            <p>Logged in as: {{ request.user }}</p>
+
+            <nav>
+                <a href="{% url 'dashboard:home' %}">Dashboard</a>
+
+                {% if organization %}
+                    | <a href="{% url 'tracker:item_list' organization.id %}">Items</a>
+                    | <a href="{% url 'tracker:category_list' organization.id %}">Categories</a>
+
+                    {% if role == 'Company Admin' or role == 'Super User' %}
+                        | <a href="{% url 'accounts:user_create' %}">Create User</a>
+                        | <a href="{% url 'accounts:user_add_membership' %}">Add Existing User</a>
+                    {% endif %}
+                {% endif %}
+
+                {% if request.user.is_application_superuser %}
+                    | <a href="{% url 'organizations:organization_list' %}">Organizations</a>
+                {% endif %}
+
+                | <form method="post" action="{% url 'accounts:logout' %}" style="display:inline;">
+                    {% csrf_token %}
+                    <button type="submit">Logout</button>
+                </form>
+            </nav>
+        {% endif %}
+    </header>
+
+    <hr>
+
+    {% if messages %}
+        {% for message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endif %}
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+
+</body>
+</html>

@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard | Renewal & DueDate Tracker{% endblock %}
+
+{% block content %}
+    <h1>Dashboard</h1>
+    <p>Welcome, {{ request.user.first_name|default:request.user.username }}.</p>
+
+    <h3>Your accessible companies</h3>
+
+    {% if companies %}
+        {% for company in companies %}
+            <div>
+                <h4>{{ company.organization.name }}</h4>
+                <p>Role: {{ company.role }}</p>
+
+                <a href="{% url 'dashboard:organization' company.organization.id %}">
+                    Open Company Dashboard
+                </a>
+            </div>
+            <hr>
+        {% endfor %}
+    {% else %}
+        <p>You currently don't have access to any active company.</p>
+    {% endif %}
+{% endblock %}

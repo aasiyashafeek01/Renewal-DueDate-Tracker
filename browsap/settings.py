@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     'documents.apps.DocumentsConfig',
     'notifications.apps.NotificationsConfig',
     'reports.apps.ReportsConfig',
+    'dashboard.apps.DashboardConfig',
 ]
 
 MIDDLEWARE = [
@@ -51,14 +52,13 @@ MIDDLEWARE = [
 ]
 
 LOGIN_URL = '/login/'
-LOGIN_REDIRECT_URL = '/users/create/'
-
+LOGIN_REDIRECT_URL = 'dashboard:home'
 ROOT_URLCONF = 'browsap.urls'
 
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [

@@ -8,4 +8,5 @@ urlpatterns = [
     path('tracker/', include('tracker.urls')),
     path('documents/', include('documents.urls')),
     path('notifications/', include('notifications.urls')),
+    path('dashboard/', include('dashboard.urls')),
 ]

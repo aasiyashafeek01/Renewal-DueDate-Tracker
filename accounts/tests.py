@@ -136,7 +136,7 @@ class AuthenticationViewTests(TestCase):
 
         self.assertRedirects(
             response,
-            '/users/create/',
+            '/dashboard/',
             fetch_redirect_response=False,
         )
 

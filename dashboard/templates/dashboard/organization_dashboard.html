@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ organization.name }} | Dashboard{% endblock %}
+
+{% block content %}
+    <h1>{{ organization.name }}</h1>
+    <p>Your role: {{ role }}</p>
+
+    <h3>Renewal Overview</h3>
+
+    <div>
+        <h4>Total Active Items</h4>
+        <p>{{ total_active }}</p>
+    </div>
+
+    <div>
+        <h4>Upcoming Renewals (Next 30 Days)</h4>
+        <p>{{ upcoming_count }}</p>
+    </div>
+
+    <div>
+        <h4>Overdue Items</h4>
+        <p>{{ overdue_count }}</p>
+    </div>
+
+    <hr>
+
+    <h3>Upcoming Renewals</h3>
+
+    {% if upcoming_items %}
+        {% for item in upcoming_items %}
+            <p>
+                <a href="{% url 'tracker:item_detail' organization.id item.id %}">
+                    {{ item.item_name }}
+                </a>
+                — Due: {{ item.due_date }}
+            </p>
+        {% endfor %}
+    {% else %}
+        <p>No upcoming renewals in the next 30 days.</p>
+    {% endif %}
+
+    <hr>
+
+    <h3>Overdue Items</h3>
+
+    {% if overdue_items %}
+        {% for item in overdue_items %}
+            <p>
+                <a href="{% url 'tracker:item_detail' organization.id item.id %}">
+                    {{ item.item_name }}
+                </a>
+                — Due: {{ item.due_date }}
+            </p>
+        {% endfor %}
+    {% else %}
+        <p>No overdue items.</p>
+    {% endif %}
+
+    <hr>
+
+    <h3>Recently Added Items</h3>
+
+    {% if recent_items %}
+        {% for item in recent_items %}
+            <p>
+                <a href="{% url 'tracker:item_detail' organization.id item.id %}">
+                    {{ item.item_name }}
+                </a>
+                — Added: {{ item.created_at|date:"d M Y" }}
+            </p>
+        {% endfor %}
+    {% else %}
+        <p>No items have been added yet.</p>
+    {% endif %}
+
+    <p>
+        <a href="{% url 'tracker:item_list' organization.id %}">
+            View All Items
+        </a>
+    </p>
+{% endblock %}
