@@ -1,0 +1,123 @@
+
+{% extends "base.html" %}
+
+{% block title %}Renewal Due Report{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h2>Renewal Due Report</h2>
+    <p>Organization: {{ organization.name }}</p>
+
+    <form method="get">
+        <div>
+            <label for="category_id">Category:</label>
+            <select name="category_id" id="category_id">
+                <option value="">All Categories</option>
+                {% for category in categories %}
+                    <option value="{{ category.id }}"
+                        {% if selected_category_id == category.id|stringformat:"s" %}
+                            selected
+                        {% endif %}>
+                        {{ category.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div>
+            <label for="days">Due within (days):</label>
+            <input
+                type="number"
+                name="days"
+                id="days"
+                min="1"
+                max="3650"
+                value="{{ days }}"
+                required
+            >
+        </div>
+
+        <button type="submit">Generate Report</button>
+    </form>
+
+    <hr>
+
+    <h3>Report Results</h3>
+    <p>
+        Showing active items due within {{ days }} days.
+    </p>
+
+    <div class="no-print">
+        <a href="{% url 'reports:export_upcoming' organization.id %}?days={{ days }}{% if selected_category_id %}&category_id={{ selected_category_id }}{% endif %}">
+            Export CSV
+        </a>
+
+        <button type="button" onclick="window.print()">
+            Print Report
+        </button>
+    </div>
+
+    {% if items %}
+        <div style="overflow-x: auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Item Name</th>
+                        <th>Category</th>
+                        <th>Reference Number</th>
+                        <th>Owner</th>
+                        <th>Owner Email</th>
+                        <th>Due Date</th>
+                        <th>Renewal Cost</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for item in items %}
+                        <tr>
+                            <td>{{ item.item_name }}</td>
+                            <td>{{ item.category.name }}</td>
+                            <td>{{ item.reference_number|default:"-" }}</td>
+                            <td>{{ item.owner_name|default:"-" }}</td>
+                            <td>{{ item.owner_email|default:"-" }}</td>
+                            <td>{{ item.due_date|date:"d M Y" }}</td>
+                            <td>
+                                {% if item.renewal_cost is not None %}
+                                    {{ item.currency }} {{ item.renewal_cost|floatformat:2 }}
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No upcoming renewals found for the selected filters.</p>
+    {% endif %}
+</div>
+
+<style>
+    @media print {
+        .no-print, nav, header, footer {
+            display: none !important;
+        }
+
+        body {
+            font-size: 12px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            border: 1px solid black;
+            padding: 6px;
+            text-align: left;
+        }
+    }
+</style>
+{% endblock %}

@@ -1,0 +1,37 @@
+
+{% extends "base.html" %}
+
+{% block title %}Reports{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h2>Reports</h2>
+    <p>Reports for {{ organization.name }}</p>
+
+    <hr>
+
+    <section>
+        <h3>Renewal Due Report</h3>
+        <p>
+            View and print renewals due across all categories or
+            a selected category. Choose the number of days before expiry.
+        </p>
+        <a href="{% url 'reports:upcoming' organization.id %}">
+            View Renewal Due Report
+        </a>
+    </section>
+
+    <hr>
+
+    <section>
+        <h3>Finance Report</h3>
+        <p>
+            View renewals due next month, approximate renewal costs,
+            category-wise totals and grand totals by currency.
+        </p>
+        <a href="{% url 'reports:financial' organization.id %}">
+            View Finance Report
+        </a>
+    </section>
+</div>
+{% endblock %}
