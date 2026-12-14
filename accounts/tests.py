@@ -371,6 +371,7 @@ class UserManagementViewTests(TestCase):
 
 
 class ExistingUserMembershipTests(TestCase):
+
     def setUp(self):
         self.superuser = User.objects.create_user(
             username='appadmin',
@@ -393,6 +394,7 @@ class ExistingUserMembershipTests(TestCase):
             email='companyadmin@example.com',
             password='AdminPassword123!',
         )
+
         OrganizationMembership.objects.create(
             user=self.company_admin,
             organization=self.org1,
@@ -407,8 +409,13 @@ class ExistingUserMembershipTests(TestCase):
         self.existing_user = User.objects.create_user(
             username='existinguser',
             email='existing@example.com',
+            user_id='EXIST001',
+            mobile_number='+919876543210',
             password='UserPassword123!',
+            first_name='Existing',
+            last_name='Employee',
         )
+
         OrganizationMembership.objects.create(
             user=self.existing_user,
             organization=self.org1,
@@ -420,8 +427,18 @@ class ExistingUserMembershipTests(TestCase):
 
         response = self.client.post(
             reverse('accounts:user_add_membership'),
+            {'action': 'lookup', 'user_id': 'EXIST001'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'existing@example.com')
+        self.assertContains(response, 'Existing Employee')
+
+        response = self.client.post(
+            reverse('accounts:user_add_membership'),
             {
-                'email': 'existing@example.com',
+                'action': 'add',
+                'user_id': 'EXIST001',
                 'organization': self.org2.pk,
                 'role': 'company_admin',
             },
@@ -431,11 +448,13 @@ class ExistingUserMembershipTests(TestCase):
             response,
             reverse('accounts:user_add_membership'),
         )
+
         self.assertTrue(
             OrganizationMembership.objects.filter(
                 user=self.existing_user,
                 organization=self.org2,
                 role='company_admin',
+                is_active=True,
             ).exists()
         )
 
@@ -444,8 +463,16 @@ class ExistingUserMembershipTests(TestCase):
 
         response = self.client.post(
             reverse('accounts:user_add_membership'),
+            {'action': 'lookup', 'user_id': 'EXIST001'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(
+            reverse('accounts:user_add_membership'),
             {
-                'email': 'existing@example.com',
+                'action': 'add',
+                'user_id': 'EXIST001',
                 'organization': self.org2.pk,
                 'role': 'viewer',
             },
@@ -455,27 +482,36 @@ class ExistingUserMembershipTests(TestCase):
             response,
             reverse('accounts:user_add_membership'),
         )
+
         self.assertTrue(
             OrganizationMembership.objects.filter(
                 user=self.existing_user,
                 organization=self.org2,
                 role='viewer',
+                is_active=True,
             ).exists()
         )
 
     def test_duplicate_membership_is_rejected(self):
         self.client.force_login(self.company_admin)
 
+        self.client.post(
+            reverse('accounts:user_add_membership'),
+            {'action': 'lookup', 'user_id': 'EXIST001'},
+        )
+
         response = self.client.post(
             reverse('accounts:user_add_membership'),
             {
-                'email': 'existing@example.com',
+                'action': 'add',
+                'user_id': 'EXIST001',
                 'organization': self.org1.pk,
                 'role': 'viewer',
             },
         )
 
         self.assertEqual(response.status_code, 200)
+
         self.assertEqual(
             OrganizationMembership.objects.filter(
                 user=self.existing_user,
@@ -483,6 +519,36 @@ class ExistingUserMembershipTests(TestCase):
             ).count(),
             1,
         )
+
+    def test_inactive_membership_is_reactivated(self):
+        membership = OrganizationMembership.objects.get(
+            user=self.existing_user,
+            organization=self.org1,
+        )
+        membership.is_active = False
+        membership.save(update_fields=['is_active'])
+
+        self.client.force_login(self.company_admin)
+
+        response = self.client.post(
+            reverse('accounts:user_add_membership'),
+            {
+                'action': 'add',
+                'user_id': 'EXIST001',
+                'organization': self.org1.pk,
+                'role': 'viewer',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:user_add_membership'),
+        )
+
+        membership.refresh_from_db()
+
+        self.assertTrue(membership.is_active)
+        self.assertEqual(membership.role, 'viewer')
 
     def test_regular_user_cannot_add_memberships(self):
         self.client.force_login(self.existing_user)
@@ -492,3 +558,4 @@ class ExistingUserMembershipTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 403)
+

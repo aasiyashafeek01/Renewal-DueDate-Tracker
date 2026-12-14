@@ -17,8 +17,12 @@ from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_http_methods
 from django.contrib.auth.decorators import login_required
 
-from .forms import IdentifierLoginForm, ManagedUserCreationForm
-from .forms import ExistingUserMembershipForm
+from .forms import (
+    IdentifierLoginForm,
+    ManagedUserCreationForm,
+    ExistingUserLookupForm,
+    ExistingUserMembershipForm,
+)
 
 from .models import User
 from organizations.models import OrganizationMembership
@@ -152,10 +156,10 @@ def user_create(request):
     )
 
 
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def user_add_membership(request):
-
     actor = request.user
 
     is_company_admin = OrganizationMembership.objects.filter(
@@ -168,31 +172,54 @@ def user_add_membership(request):
     if not actor.is_application_superuser and not is_company_admin:
         raise PermissionDenied
 
+    matched_user = None
+    lookup_form = ExistingUserLookupForm()
+    membership_form = None
+
     if request.method == 'POST':
-        form = ExistingUserMembershipForm(
-            request.POST,
-            actor=actor,
-        )
+        if request.POST.get('action') == 'lookup':
+            lookup_form = ExistingUserLookupForm(request.POST)
 
-        if form.is_valid():
-            OrganizationMembership.objects.create(
-                user=form.cleaned_data['existing_user'],
-                organization=form.cleaned_data['organization'],
-                role=form.cleaned_data['role'],
+            if lookup_form.is_valid():
+                matched_user = lookup_form.cleaned_data['existing_user']
+
+                membership_form = ExistingUserMembershipForm(
+                    initial={'user_id': matched_user.user_id},
+                    actor=actor,
+                )
+
+        elif request.POST.get('action') == 'add':
+            membership_form = ExistingUserMembershipForm(
+                request.POST,
+                actor=actor,
             )
 
-            messages.success(
-                request,
-                'Existing user successfully added to the organization.',
-            )
+            if membership_form.is_valid():
+                user = membership_form.cleaned_data['existing_user']
+                organization = membership_form.cleaned_data['organization']
 
-            return redirect('accounts:user_add_membership')
+                with transaction.atomic():
+                    OrganizationMembership.objects.update_or_create(
+                        user=user,
+                        organization=organization,
+                        defaults={
+                            'role': membership_form.cleaned_data['role'],
+                            'is_active': True,
+                        },
+                    )
 
-    else:
-        form = ExistingUserMembershipForm(actor=actor)
+                messages.success(
+                    request,
+                    'Existing user successfully added to the organization.',
+                )
+                return redirect('accounts:user_add_membership')
 
     return render(
         request,
         'accounts/user_add_membership.html',
-        {'form': form},
+        {
+            'lookup_form': lookup_form,
+            'membership_form': membership_form,
+            'matched_user': matched_user,
+        },
     )

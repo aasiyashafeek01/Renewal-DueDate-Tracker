@@ -14,10 +14,37 @@
         {% endfor %}
     {% endif %}
 
+    <h2>Find Existing User</h2>
+
     <form method="post">
         {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Add to Organization</button>
+        {{ lookup_form.as_p }}
+        <button type="submit" name="action" value="lookup">
+            Find User
+        </button>
     </form>
+
+    {% if matched_user %}
+        <hr>
+
+        <h2>Confirm User Details</h2>
+
+        <p><strong>Name:</strong>
+            {{ matched_user.get_full_name|default:matched_user.username }}
+        </p>
+        <p><strong>User ID:</strong> {{ matched_user.user_id }}</p>
+        <p><strong>Email:</strong> {{ matched_user.email }}</p>
+        <p><strong>Mobile:</strong> {{ matched_user.mobile_number }}</p>
+
+        <h2>Grant Organization Access</h2>
+
+        <form method="post">
+            {% csrf_token %}
+            {{ membership_form.as_p }}
+            <button type="submit" name="action" value="add">
+                Grant Access
+            </button>
+        </form>
+    {% endif %}
 </body>
 </html>

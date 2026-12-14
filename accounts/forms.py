@@ -87,11 +87,32 @@ class ManagedUserCreationForm(forms.ModelForm):
             ]
 
 
-class ExistingUserMembershipForm(forms.Form):
 
-    email = forms.EmailField(
-        label="Existing User's Email",
+class ExistingUserLookupForm(forms.Form):
+    user_id = forms.CharField(
+        max_length=50,
+        label="Existing User ID",
     )
+
+    def clean_user_id(self):
+        user_id = self.cleaned_data['user_id'].strip()
+
+        try:
+            user = User.objects.get(
+                user_id__iexact=user_id,
+                is_active=True,
+            )
+        except User.DoesNotExist:
+            raise forms.ValidationError(
+                "No active user account exists with this User ID."
+            )
+
+        self.cleaned_data['existing_user'] = user
+        return user_id
+
+
+class ExistingUserMembershipForm(forms.Form):
+    user_id = forms.CharField(widget=forms.HiddenInput())
 
     organization = forms.ModelChoiceField(
         queryset=Organization.objects.none(),
@@ -110,11 +131,9 @@ class ExistingUserMembershipForm(forms.Form):
             self.fields['organization'].queryset = (
                 Organization.objects.filter(is_active=True)
             )
-
             self.fields['role'].choices = [
                 ('company_admin', 'Company Admin'),
             ]
-
         else:
             self.fields['organization'].queryset = (
                 Organization.objects.filter(
@@ -124,7 +143,6 @@ class ExistingUserMembershipForm(forms.Form):
                     is_active=True,
                 ).distinct()
             )
-
             self.fields['role'].choices = [
                 ('regular_user', 'Regular User'),
                 ('viewer', 'Viewer'),
@@ -133,30 +151,29 @@ class ExistingUserMembershipForm(forms.Form):
     def clean(self):
         cleaned_data = super().clean()
 
-        email = cleaned_data.get('email')
+        user_id = cleaned_data.get('user_id')
         organization = cleaned_data.get('organization')
 
-        if email and organization:
+        if user_id and organization:
             try:
                 user = User.objects.get(
-                    email__iexact=email,
+                    user_id__iexact=user_id.strip(),
                     is_active=True,
                 )
             except User.DoesNotExist:
                 raise forms.ValidationError(
-                    "No active user account exists with this email."
-                )
-            except User.MultipleObjectsReturned:
-                raise forms.ValidationError(
-                    "Multiple accounts were found. Please contact support."
+                    "The selected user account could not be found."
                 )
 
-            if OrganizationMembership.objects.filter(
+            existing_membership = OrganizationMembership.objects.filter(
                 user=user,
                 organization=organization,
-            ).exists():
+                is_active=True,
+            ).exists()
+
+            if existing_membership:
                 raise forms.ValidationError(
-                    "This user already belongs to the selected organization."
+                    "This user already has active access to this organization."
                 )
 
             cleaned_data['existing_user'] = user
