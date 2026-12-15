@@ -31,4 +31,14 @@ urlpatterns = [
         views.export_financial_summary,
         name='export_financial',
     ),
+    path(
+        'organizations/<int:organization_id>/hr-expiry/',
+        views.hr_expiry_report,
+        name='hr_expiry',
+    ),
+    path(
+        'organizations/<int:organization_id>/export/hr-expiry/',
+        views.export_hr_expiry,
+        name='export_hr_expiry',
+    ),
 ]

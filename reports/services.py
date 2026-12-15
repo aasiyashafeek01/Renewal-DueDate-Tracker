@@ -14,6 +14,7 @@ def get_upcoming_renewals(organization, days=30, category_id=None):
     items = RenewalItem.objects.filter(
         organization=organization,
         status='active',
+        category__is_active=True,
         due_date__gte=today,
         due_date__lte=end_date,
     )
@@ -25,8 +26,6 @@ def get_upcoming_renewals(organization, days=30, category_id=None):
         )
 
     return items.select_related('category').order_by('due_date')
-
-
 def get_finance_cost_summary(organization):
     today = timezone.localdate()
     first_day_this_month = today.replace(day=1)
@@ -72,3 +71,20 @@ def get_finance_cost_summary(organization):
         'start_date': first_day_next_month,
         'end_date': first_day_month_after_next - timedelta(days=1),
     }
+
+def get_hr_expiry_report(organization, days=30, category_id=None):
+    today = timezone.localdate()
+    end_date = today + timedelta(days=days)
+
+    items = RenewalItem.objects.filter(
+        organization=organization,
+        status='active',
+        category__is_active=True,
+        due_date__gte=today,
+        due_date__lte=end_date,
+    )
+
+    if category_id:
+        items = items.filter(category_id=category_id)
+
+    return items.select_related('category').order_by('due_date')

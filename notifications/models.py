@@ -308,6 +308,8 @@ class NotificationSchedule(models.Model):
         default='sunday'
     )
 
+    immediate_alerts_initialized = models.BooleanField(default=False)
+
     digest_time = models.TimeField(default='08:00')
 
     look_ahead_days = models.PositiveIntegerField(default=30)
@@ -476,3 +478,46 @@ class NotificationLog(models.Model):
     def __str__(self):
         return f'{self.recipient_email} - {self.status}'
 
+
+class NotificationAlertState(models.Model):
+    """
+    Tracks whether an item is currently inside a contact's alert scope.
+    Prevents repeated immediate alerts for the same scope entry.
+    """
+
+    contact = models.ForeignKey(
+        NotificationContact,
+        on_delete=models.CASCADE,
+        related_name='alert_states',
+    )
+
+    renewal_item = models.ForeignKey(
+        'tracker.RenewalItem',
+        on_delete=models.CASCADE,
+        related_name='notification_alert_states',
+    )
+
+    scope_signature = models.CharField(max_length=64)
+
+    is_in_scope = models.BooleanField(default=True)
+
+    entered_scope_at = models.DateTimeField()
+
+    last_checked_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['contact', 'renewal_item'],
+                name='uniq_notif_alert_contact_item',
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=['renewal_item', 'is_in_scope'],
+                name='idx_alertstate_item_scope',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.contact.email} - {self.renewal_item}'

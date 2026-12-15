@@ -1,3 +1,4 @@
+from decimal import Decimal
 from datetime import date
 
 from django.contrib import messages
@@ -10,9 +11,9 @@ from django.views.decorators.http import require_POST
 
 from organizations.models import Organization, OrganizationMembership
 
-from .forms import CategoryForm, RenewalItemForm
+from .forms import CategoryForm, RenewalItemForm, ExcelImportForm
 from .models import AuditLog, Category, RenewalHistory, RenewalItem
-
+from .import_services import validate_excel_file, import_renewal_items
 
 def get_accessible_organizations(user):
     if user.is_application_superuser:
@@ -209,14 +210,31 @@ def item_detail(request, organization_id, pk):
     )
 
     item = get_object_or_404(
-        RenewalItem.objects.select_related('category', 'created_by'),
+        RenewalItem.objects.select_related(
+            'category',
+            'created_by',
+            'previous_version',
+        ).prefetch_related(
+            'documents',
+            'history_entries__renewed_to',
+            'next_versions',
+        ),
         pk=pk,
         organization=organization,
     )
 
+    renewal_history = item.history_entries.select_related(
+        'renewed_to',
+        'renewed_by',
+    ).all()
+
+    next_versions = item.next_versions.all()
+
     return render(request, 'tracker/item_detail.html', {
         'organization': organization,
         'item': item,
+        'renewal_history': renewal_history,
+        'next_versions': next_versions,
         'can_manage': can_manage_items(request.user, organization),
         'can_edit': can_edit_items(request.user, organization),
     })
@@ -554,3 +572,185 @@ def item_cancel(request, organization_id, pk):
         organization_id=organization.id,
         pk=item.pk,
     )
+
+
+@login_required
+def item_import(request, organization_id):
+    organization = get_object_or_404(
+        get_accessible_organizations(request.user),
+        pk=organization_id,
+    )
+
+    if not can_manage_items(request.user, organization):
+        raise PermissionDenied
+
+    session_key = f'excel_import_{organization.id}'
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        # STEP 1: Upload and preview Excel file
+        if action == 'preview':
+            form = ExcelImportForm(request.POST, request.FILES)
+
+            if not form.is_valid():
+                return render(request, 'tracker/item_import.html', {
+                    'organization': organization,
+                    'form': form,
+                })
+
+            valid_rows, errors = validate_excel_file(
+                form.cleaned_data['excel_file'],
+                organization,
+            )
+
+            if not valid_rows and not errors:
+                errors = ['The Excel file contains no item records.']
+
+            # Do not allow confirmation if any row has errors.
+            if errors:
+                request.session.pop(session_key, None)
+                preview_rows = []
+                can_confirm = False
+
+            else:
+                # Store validated rows in the session.
+                # Dates and Decimal values are converted to strings
+                # because session data must be JSON serializable.
+                stored_rows = [
+                    {
+                        **row,
+                        'issue_date': (
+                            row['issue_date'].isoformat()
+                            if row['issue_date'] else None
+                        ),
+                        'due_date': row['due_date'].isoformat(),
+                        'renewal_cost': (
+                            str(row['renewal_cost'])
+                            if row['renewal_cost'] is not None
+                            else None
+                        ),
+                    }
+                    for row in valid_rows
+                ]
+
+                request.session[session_key] = {
+                    'user_id': request.user.pk,
+                    'organization_id': organization.pk,
+                    'rows': stored_rows,
+                }
+
+                # Get category names for displaying the preview.
+                category_ids = {
+                    row['category_id'] for row in valid_rows
+                }
+
+                category_names = {
+                    category.id: category.name
+                    for category in Category.objects.filter(
+                        organization=organization,
+                        id__in=category_ids,
+                    )
+                }
+
+                preview_rows = [
+                    {
+                        **row,
+                        'category_name': category_names.get(
+                            row['category_id'],
+                            'Unknown',
+                        ),
+                    }
+                    for row in valid_rows
+                ]
+
+                can_confirm = bool(valid_rows)
+
+            return render(request, 'tracker/item_import.html', {
+                'organization': organization,
+                'form': ExcelImportForm(),
+                'preview_rows': preview_rows,
+                'errors': errors,
+                'can_confirm': can_confirm,
+            })
+
+        # STEP 2: Confirm and import the validated records
+        elif action == 'confirm':
+            import_data = request.session.get(session_key)
+
+            # Check that the preview belongs to this user and organization.
+            if (
+                not import_data
+                or import_data.get('user_id') != request.user.pk
+                or import_data.get('organization_id') != organization.pk
+                or not import_data.get('rows')
+            ):
+                request.session.pop(session_key, None)
+
+                messages.error(
+                    request,
+                    'Import preview expired. Please upload the file again.',
+                )
+
+                return redirect(
+                    'tracker:item_import',
+                    organization_id=organization.id,
+                )
+
+            stored_rows = import_data['rows']
+
+            try:
+                rows_to_import = [
+                    {
+                        **row,
+                        'issue_date': (
+                            date.fromisoformat(row['issue_date'])
+                            if row['issue_date'] else None
+                        ),
+                        'due_date': date.fromisoformat(row['due_date']),
+                        'renewal_cost': (
+                            Decimal(row['renewal_cost'])
+                            if row['renewal_cost'] is not None
+                            else None
+                        ),
+                    }
+                    for row in stored_rows
+                ]
+
+                imported_count = import_renewal_items(
+                    rows_to_import,
+                    organization,
+                    request.user,
+                )
+
+            except Exception:
+                messages.error(
+                    request,
+                    'Import failed. No items were imported. '
+                    'Please check the file and try again.',
+                )
+
+                return redirect(
+                    'tracker:item_import',
+                    organization_id=organization.id,
+                )
+
+            request.session.pop(session_key, None)
+
+            messages.success(
+                request,
+                f'{imported_count} renewal items imported successfully.',
+            )
+
+            return redirect(
+                'tracker:item_list',
+                organization_id=organization.id,
+            )
+
+    # Initial page load
+    form = ExcelImportForm()
+
+    return render(request, 'tracker/item_import.html', {
+        'organization': organization,
+        'form': form,
+    })

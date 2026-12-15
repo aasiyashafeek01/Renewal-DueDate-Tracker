@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Import Renewal Items</h2>
+
+<p>Organization: {{ organization.name }}</p>
+
+<p>
+    Upload an Excel workbook (.xlsx) containing your existing renewal items.
+    Required columns: <strong>item_name, category, due_date</strong>.
+</p>
+
+{% if errors %}
+    <h3>Validation Errors</h3>
+
+    <p>
+        Please correct all errors and upload the file again.
+        No items will be imported until the entire file is valid.
+    </p>
+
+    {% for error in errors %}
+        {% if error.messages %}
+            <p><strong>Row {{ error.row }}:</strong></p>
+            <ul>
+                {% for message in error.messages %}
+                    <li>{{ message }}</li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>{{ error }}</p>
+        {% endif %}
+    {% endfor %}
+{% endif %}
+
+{% if preview_rows %}
+    <h3>Import Preview</h3>
+
+    <p>{{ preview_rows|length }} valid items found.</p>
+
+    <table border="1" cellpadding="6">
+        <tr>
+            <th>Item Name</th>
+            <th>Category</th>
+            <th>Due Date</th>
+            <th>Owner</th>
+            <th>Cost</th>
+        </tr>
+
+        {% for item in preview_rows %}
+            <tr>
+                <td>{{ item.item_name }}</td>
+                <td>{{ item.category_name }}</td>
+                <td>{{ item.due_date }}</td>
+                <td>{{ item.owner_name|default:"-" }}</td>
+                <td>{{ item.renewal_cost|default:"-" }}</td>
+            </tr>
+        {% endfor %}
+    </table>
+{% endif %}
+
+{% if can_confirm %}
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="confirm">
+        <button type="submit">Confirm Import</button>
+    </form>
+{% else %}
+    <h3>Upload Excel File</h3>
+
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="preview">
+
+        {{ form.as_p }}
+
+        <button type="submit">Upload and Preview</button>
+    </form>
+{% endif %}
+
+<p>
+    <a href="{% url 'tracker:item_list' organization.id %}">
+        Back to Items
+    </a>
+</p>
+
+{% endblock %}

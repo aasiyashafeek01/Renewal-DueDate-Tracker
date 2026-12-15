@@ -66,7 +66,56 @@
         </form>
     {% endif %}
 
+<hr>
 
+<h2>Renewal History</h2>
+
+{% for history in renewal_history %}
+    <div>
+        <p>
+            <strong>Action:</strong>
+            {{ history.get_action_display }}
+        </p>
+
+        <p>
+            <strong>Previous Due Date:</strong>
+            {{ history.previous_due_date }}
+        </p>
+
+        <p>
+            <strong>Date Recorded:</strong>
+            {{ history.renewed_at }}
+        </p>
+
+        {% if history.renewed_to %}
+            <p>
+                <strong>Renewed To:</strong>
+                <a href="{% url 'tracker:item_detail' organization.id history.renewed_to.pk %}">
+                    {{ history.renewed_to.item_name }}
+                </a>
+                (Due: {{ history.renewed_to.due_date }})
+            </p>
+        {% endif %}
+
+        {% if history.notes %}
+            <p><strong>Notes:</strong> {{ history.notes }}</p>
+        {% endif %}
+    </div>
+    <hr>
+{% empty %}
+    <p>No renewal history available.</p>
+{% endfor %}
+
+{% if next_versions %}
+    <h3>Previous Record Links</h3>
+    {% for version in next_versions %}
+        <p>
+            <a href="{% url 'tracker:item_detail' organization.id version.pk %}">
+                {{ version.item_name }} — Due {{ version.due_date }}
+            </a>
+        </p>
+    {% endfor %}
+{% endif %}
     <hr>
 
     <h2>Attached Documents</h2>

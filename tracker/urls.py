@@ -62,4 +62,9 @@ urlpatterns = [
         views.item_cancel,
         name='item_cancel',
     ),
+    path(
+        'organizations/<int:organization_id>/items/import/',
+        views.item_import,
+        name='item_import',
+    ),
 ]

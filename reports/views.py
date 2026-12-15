@@ -12,6 +12,7 @@ from tracker.models import Category
 from .services import (
     get_upcoming_renewals,
     get_finance_cost_summary,
+    get_hr_expiry_report,
 )
 
 
@@ -142,6 +143,7 @@ def upcoming_report(request, organization_id):
             categories=categories,
             selected_category_id=str(category_id) if category_id else '',
             show_cost_column=True,
+            export_url_name='reports:export_upcoming',
         ),
     )
 
@@ -216,6 +218,52 @@ def export_upcoming(request, organization_id):
         rows,
     )
 
+@login_required
+def export_hr_expiry(request, organization_id):
+    organization, _ = _get_organization_access(
+        request, organization_id
+    )
+
+    days = _get_days(request, 30)
+    category_id = _get_category_id(request, organization)
+
+    items = get_hr_expiry_report(
+        organization,
+        days=days,
+        category_id=category_id,
+    )
+
+    rows = (
+        (
+            item.item_name,
+            item.category.name,
+            item.reference_number,
+            item.issue_date,
+            item.due_date,
+            item.issuing_authority,
+            item.owner_name,
+            item.owner_email,
+            item.status,
+        )
+        for item in items
+    )
+
+    return _csv_response(
+        organization,
+        'hr_document_expiry',
+        [
+            'Document',
+            'Category',
+            'Reference Number',
+            'Issue Date',
+            'Due Date',
+            'Issuing Authority',
+            'Owner',
+            'Owner Email',
+            'Status',
+        ],
+        rows,
+    )
 
 @login_required
 def export_financial_summary(request, organization_id):
@@ -285,4 +333,40 @@ def export_financial_summary(request, organization_id):
             'Amount',
         ],
         rows,
+    )
+
+@login_required
+def hr_expiry_report(request, organization_id):
+    organization, role = _get_organization_access(
+        request, organization_id
+    )
+
+    days = _get_days(request, 30)
+    category_id = _get_category_id(request, organization)
+
+    items = get_hr_expiry_report(
+        organization,
+        days=days,
+        category_id=category_id,
+    )
+
+    categories = Category.objects.filter(
+        organization=organization,
+        is_active=True,
+    ).order_by('name')
+
+    return render(
+        request,
+        'reports/upcoming_report.html',
+        _report_context(
+            organization,
+            role,
+            items=items,
+            days=days,
+            categories=categories,
+            selected_category_id=str(category_id) if category_id else '',
+            show_cost_column=False,
+            report_title='HR Document Expiry Report',
+            export_url_name='reports:export_hr_expiry',
+        ),
     )

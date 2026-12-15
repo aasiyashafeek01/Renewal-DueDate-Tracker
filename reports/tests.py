@@ -13,6 +13,7 @@ from tracker.models import Category, RenewalItem
 from .services import (
     get_upcoming_renewals,
     get_finance_cost_summary,
+    get_hr_expiry_report,
 )
 
 User = get_user_model()
@@ -372,3 +373,51 @@ class ReportsTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+
+    # HR Document Expiry Report tests
+
+    @patch('reports.services.timezone.localdate')
+    def test_hr_expiry_report_view_loads(self, mock_today):
+        mock_today.return_value = date(2026, 12, 11)
+
+        self.create_item('Passport Document')
+
+        response = self.client.get(
+            reverse(
+                'reports:hr_expiry',
+                args=[self.organization.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Passport Document')
+        self.assertNotContains(response, 'Renewal Cost')
+
+    @patch('reports.services.timezone.localdate')
+    def test_hr_expiry_csv_export(self, mock_today):
+        mock_today.return_value = date(2026, 12, 11)
+
+        self.create_item(
+            'Employee Visa',
+            due_date=date(2026, 12, 20),
+            cost=Decimal('500.00'),
+        )
+
+        response = self.client.get(
+            reverse(
+                'reports:export_hr_expiry',
+                args=[self.organization.id],
+            )
+        )
+
+        content = response.content.decode('utf-8-sig')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response['Content-Type'],
+            'text/csv; charset=utf-8',
+        )
+        self.assertIn('Employee Visa', content)
+        self.assertIn('Issuing Authority', content)
+        self.assertNotIn('Renewal Cost', content)
+        self.assertNotIn('500.00', content)

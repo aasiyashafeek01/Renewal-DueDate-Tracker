@@ -1,11 +1,11 @@
 
 {% extends "base.html" %}
 
-{% block title %}Renewal Due Report{% endblock %}
+{% block title %}{{ report_title|default:"Renewal Due Report" }}{% endblock %}
 
 {% block content %}
 <div class="container">
-    <h2>Renewal Due Report</h2>
+    <h2>{{ report_title|default:"Renewal Due Report" }}</h2>
     <p>Organization: {{ organization.name }}</p>
 
     <form method="get">
@@ -48,7 +48,7 @@
     </p>
 
     <div class="no-print">
-        <a href="{% url 'reports:export_upcoming' organization.id %}?days={{ days }}{% if selected_category_id %}&category_id={{ selected_category_id }}{% endif %}">
+        <a href="{% url export_url_name organization.id %}?days={{ days }}{% if selected_category_id %}&category_id={{ selected_category_id }}{% endif %}">
             Export CSV
         </a>
 
@@ -68,7 +68,9 @@
                         <th>Owner</th>
                         <th>Owner Email</th>
                         <th>Due Date</th>
-                        <th>Renewal Cost</th>
+                        {% if show_cost_column %}
+                            <th>Renewal Cost</th>
+                        {% endif %}
                     </tr>
                 </thead>
 
@@ -81,13 +83,16 @@
                             <td>{{ item.owner_name|default:"-" }}</td>
                             <td>{{ item.owner_email|default:"-" }}</td>
                             <td>{{ item.due_date|date:"d M Y" }}</td>
-                            <td>
-                                {% if item.renewal_cost is not None %}
-                                    {{ item.currency }} {{ item.renewal_cost|floatformat:2 }}
-                                {% else %}
-                                    -
-                                {% endif %}
-                            </td>
+
+                            {% if show_cost_column %}
+                                <td>
+                                    {% if item.renewal_cost %}
+                                        {{ item.renewal_cost }} {{ item.currency }}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                            {% endif %}
                         </tr>
                     {% endfor %}
                 </tbody>

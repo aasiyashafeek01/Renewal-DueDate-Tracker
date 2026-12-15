@@ -52,3 +52,25 @@ class RenewalItemForm(forms.ModelForm):
 
         if not self.instance.pk:
             self.fields['issue_date'].initial = date.today()
+
+
+class ExcelImportForm(forms.Form):
+    excel_file = forms.FileField(
+        label='Select Excel File',
+        help_text='Upload an .xlsx file (maximum size: 5 MB).',
+    )
+
+    def clean_excel_file(self):
+        uploaded_file = self.cleaned_data['excel_file']
+
+        if not uploaded_file.name.lower().endswith('.xlsx'):
+            raise forms.ValidationError(
+                'Only .xlsx Excel files are supported.'
+            )
+
+        if uploaded_file.size > 5 * 1024 * 1024:
+            raise forms.ValidationError(
+                'File size cannot exceed 5 MB.'
+            )
+
+        return uploaded_file

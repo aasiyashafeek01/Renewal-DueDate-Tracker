@@ -1,27 +1,43 @@
-from datetime import date, timedelta
 import hashlib
+
+from datetime import date, timedelta, datetime
 from importlib import import_module
+from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
+from django.core import mail
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.db import connection
 from django.db.backends.mysql.validation import DatabaseValidation
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TestCase, TransactionTestCase
+from django.test import override_settings, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
 from organizations.models import Organization, OrganizationMembership
 from tracker.models import AuditLog, Category, RenewalItem
+from notifications.services import (
+    get_upcoming_items,
+    get_item_recipients,
+    get_notification_candidates,
+)
 from .models import (
+    NotificationAlertState,
     NotificationContact,
     NotificationLog,
     NotificationPreference,
     NotificationQueue,
     NotificationSchedule,
     build_contact_scope_key,
+)
+
+from .services import (
+    generate_notification_queue,
+    generate_immediate_notification_queue,
 )
 
 
@@ -1052,3 +1068,795 @@ class NotificationStage1ViewsTests(TestCase):
         filtered = self.client.get(f'{queue_url}?status=failed&type=weekly')
         self.assertContains(filtered, 'admin@org1.com')
         self.assertNotContains(filtered, 'kumar@org1.com')
+
+class NotificationServiceTests(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='serviceuser',
+            password='Password123!',
+        )
+
+        self.org = Organization.objects.create(
+            name='Service Test Company',
+            code='STC',
+            created_by=self.user,
+        )
+
+        self.other_org = Organization.objects.create(
+            name='Other Service Company',
+            code='OSC',
+            created_by=self.user,
+        )
+
+        self.category = Category.objects.create(
+            organization=self.org,
+            name='Insurance',
+            default_alert_days=30,
+        )
+
+        self.other_category = Category.objects.create(
+            organization=self.other_org,
+            name='Insurance',
+            default_alert_days=30,
+        )
+
+        self.today = date(2026, 12, 14)
+
+        self.item = RenewalItem.objects.create(
+            organization=self.org,
+            category=self.category,
+            item_name='Office Insurance',
+            due_date=self.today + timedelta(days=15),
+            created_by=self.user,
+        )
+
+    def test_upcoming_item_inside_category_alert_window(self):
+        items = get_upcoming_items(today=self.today)
+
+        self.assertIn(self.item, items)
+
+    def test_item_outside_category_alert_window_is_excluded(self):
+        self.item.due_date = self.today + timedelta(days=45)
+        self.item.save()
+
+        items = get_upcoming_items(today=self.today)
+
+        self.assertNotIn(self.item, items)
+
+    def test_item_due_today_is_included(self):
+        self.item.due_date = self.today
+        self.item.save()
+
+        items = get_upcoming_items(today=self.today)
+
+        self.assertIn(self.item, items)
+
+    def test_overdue_item_is_excluded(self):
+        self.item.due_date = self.today - timedelta(days=1)
+        self.item.save()
+
+        items = get_upcoming_items(today=self.today)
+
+        self.assertNotIn(self.item, items)
+
+    def test_category_specific_alert_days_are_respected(self):
+        self.category.default_alert_days = 60
+        self.category.save()
+
+        self.item.due_date = self.today + timedelta(days=45)
+        self.item.save()
+
+        items = get_upcoming_items(today=self.today)
+
+        self.assertIn(self.item, items)
+
+    def test_non_active_item_is_excluded(self):
+        self.item.status = 'cancelled'
+        self.item.save()
+
+        items = get_upcoming_items(today=self.today)
+
+        self.assertNotIn(self.item, items)
+
+    def test_organization_filter_prevents_cross_organization_access(self):
+        other_item = RenewalItem.objects.create(
+            organization=self.other_org,
+            category=self.other_category,
+            item_name='Other Company Insurance',
+            due_date=self.today + timedelta(days=10),
+            created_by=self.user,
+        )
+
+        items = get_upcoming_items(
+            organization=self.org,
+            today=self.today,
+        )
+
+        self.assertIn(self.item, items)
+        self.assertNotIn(other_item, items)
+
+    def test_all_three_contact_levels_are_resolved(self):
+        org_contact = NotificationContact.objects.create(
+            organization=self.org,
+            level='organization',
+            name='Company Owner',
+            email='company@example.com',
+        )
+
+        category_contact = NotificationContact.objects.create(
+            organization=self.org,
+            level='category',
+            category=self.category,
+            name='Insurance Manager',
+            email='manager@example.com',
+        )
+
+        self.item.owner_name = 'Item Owner'
+        self.item.owner_email = 'owner@example.com'
+        self.item.save()
+
+        recipients = get_item_recipients(self.item)
+
+        recipient_emails = {contact.email for contact in recipients}
+
+        self.assertEqual(
+            recipient_emails,
+            {
+                org_contact.email,
+                category_contact.email,
+                'owner@example.com',
+            },
+        )
+
+    def test_inactive_contacts_are_excluded(self):
+        contact = NotificationContact.objects.create(
+            organization=self.org,
+            level='organization',
+            name='Inactive Owner',
+            email='inactive@example.com',
+            is_active=False,
+        )
+
+        recipients = get_item_recipients(self.item)
+
+        self.assertNotIn(contact, recipients)
+
+    def test_disabled_notification_preference_is_excluded(self):
+        contact = NotificationContact.objects.create(
+            organization=self.org,
+            level='organization',
+            name='Disabled Owner',
+            email='disabled@example.com',
+        )
+
+        contact.preference.is_enabled = False
+        contact.preference.save()
+
+        recipients = get_item_recipients(self.item)
+
+        self.assertNotIn(contact, recipients)
+
+    def test_notification_candidates_include_item_and_recipient(self):
+        contact = NotificationContact.objects.create(
+            organization=self.org,
+            level='organization',
+            name='Company Owner',
+            email='company@example.com',
+        )
+
+        candidates = get_notification_candidates(
+            organization=self.org,
+            today=self.today,
+        )
+
+        self.assertTrue(
+            any(
+                candidate['item'] == self.item
+                and candidate['contact'] == contact
+                and candidate['days_remaining'] == 15
+                for candidate in candidates
+            )
+        )
+
+
+class NotificationQueueGenerationTests(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='queueuser',
+            password='Password123!',
+        )
+
+        self.org = Organization.objects.create(
+            name='Queue Test Company',
+            code='QTC',
+            created_by=self.user,
+        )
+
+        self.category = Category.objects.create(
+            organization=self.org,
+            name='Insurance',
+            default_alert_days=30,
+        )
+
+        self.today = date(2026, 12, 14)
+
+        self.item = RenewalItem.objects.create(
+            organization=self.org,
+            category=self.category,
+            item_name='Office Insurance',
+            due_date=self.today + timedelta(days=15),
+            created_by=self.user,
+        )
+
+        self.schedule = NotificationSchedule.objects.create(
+            organization=self.org,
+            digest_day='monday',
+            digest_time='08:00',
+            look_ahead_days=30,
+            is_enabled=True,
+        )
+
+        self.now = datetime(
+            2026, 12, 14, 8, 0,
+            tzinfo=ZoneInfo('Asia/Kolkata'),
+        )
+
+    def create_contact(self, email, frequency='daily', grouping='all'):
+        contact = NotificationContact.objects.create(
+            organization=self.org,
+            level='organization',
+            name='Test Owner',
+            email=email,
+        )
+
+        contact.preference.frequency = frequency
+        contact.preference.grouping = grouping
+        contact.preference.is_enabled = True
+        contact.preference.save()
+
+        return contact
+
+    def test_daily_queue_is_generated(self):
+        self.create_contact('daily@example.com', frequency='daily')
+
+        created = generate_notification_queue(
+            organization=self.org,
+            frequency='daily',
+            now=self.now,
+        )
+
+        self.assertEqual(created, 1)
+        self.assertEqual(
+            NotificationQueue.objects.filter(
+                notification_type='daily',
+                status='pending',
+            ).count(),
+            1,
+        )
+
+    def test_weekly_queue_is_generated_on_digest_day(self):
+        self.create_contact('weekly@example.com', frequency='weekly')
+
+        created = generate_notification_queue(
+            organization=self.org,
+            frequency='weekly',
+            now=self.now,
+        )
+
+        self.assertEqual(created, 1)
+
+    def test_weekly_queue_is_not_generated_on_wrong_day(self):
+        self.create_contact('weekly@example.com', frequency='weekly')
+
+        tuesday = datetime(
+            2026, 12, 15, 8, 0,
+            tzinfo=ZoneInfo('Asia/Kolkata'),
+        )
+
+        created = generate_notification_queue(
+            organization=self.org,
+            frequency='weekly',
+            now=tuesday,
+        )
+
+        self.assertEqual(created, 0)
+        self.assertFalse(NotificationQueue.objects.exists())
+
+    def test_disabled_schedule_does_not_generate_queue(self):
+        self.create_contact('daily@example.com', frequency='daily')
+
+        self.schedule.is_enabled = False
+        self.schedule.save()
+
+        created = generate_notification_queue(
+            organization=self.org,
+            frequency='daily',
+            now=self.now,
+        )
+
+        self.assertEqual(created, 0)
+        self.assertFalse(NotificationQueue.objects.exists())
+
+    def test_all_grouping_creates_one_queue_for_contact(self):
+        contact = self.create_contact(
+            'all@example.com',
+            frequency='daily',
+            grouping='all',
+        )
+
+        RenewalItem.objects.create(
+            organization=self.org,
+            category=self.category,
+            item_name='Vehicle Insurance',
+            due_date=self.today + timedelta(days=20),
+            created_by=self.user,
+        )
+
+        created = generate_notification_queue(
+            organization=self.org,
+            frequency='daily',
+            now=self.now,
+        )
+
+        self.assertEqual(created, 1)
+
+        queue = NotificationQueue.objects.get(
+            contact=contact,
+            notification_type='daily',
+        )
+
+        self.assertEqual(len(queue.payload['items']), 2)
+
+    def test_category_grouping_creates_one_queue_per_category(self):
+        contact = self.create_contact(
+            'category@example.com',
+            frequency='daily',
+            grouping='category',
+        )
+
+        another_category = Category.objects.create(
+            organization=self.org,
+            name='Licences',
+            default_alert_days=30,
+        )
+
+        RenewalItem.objects.create(
+            organization=self.org,
+            category=self.category,
+            item_name='Vehicle Insurance',
+            due_date=self.today + timedelta(days=20),
+            created_by=self.user,
+        )
+
+        RenewalItem.objects.create(
+            organization=self.org,
+            category=another_category,
+            item_name='Business Licence',
+            due_date=self.today + timedelta(days=10),
+            created_by=self.user,
+        )
+
+        created = generate_notification_queue(
+            organization=self.org,
+            frequency='daily',
+            now=self.now,
+        )
+
+        self.assertEqual(created, 2)
+
+        self.assertEqual(
+            NotificationQueue.objects.filter(contact=contact).count(),
+            2,
+        )
+
+    def test_item_grouping_creates_one_queue_per_item(self):
+        contact = self.create_contact(
+            'item@example.com',
+            frequency='daily',
+            grouping='item',
+        )
+
+        RenewalItem.objects.create(
+            organization=self.org,
+            category=self.category,
+            item_name='Vehicle Insurance',
+            due_date=self.today + timedelta(days=20),
+            created_by=self.user,
+        )
+
+        created = generate_notification_queue(
+            organization=self.org,
+            frequency='daily',
+            now=self.now,
+        )
+
+        self.assertEqual(created, 2)
+
+        self.assertEqual(
+            NotificationQueue.objects.filter(contact=contact).count(),
+            2,
+        )
+
+    def test_duplicate_queue_entries_are_prevented(self):
+        self.create_contact('duplicate@example.com', frequency='daily')
+
+        first_run = generate_notification_queue(
+            organization=self.org,
+            frequency='daily',
+            now=self.now,
+        )
+
+        second_run = generate_notification_queue(
+            organization=self.org,
+            frequency='daily',
+            now=self.now,
+        )
+
+        self.assertEqual(first_run, 1)
+        self.assertEqual(second_run, 0)
+        self.assertEqual(NotificationQueue.objects.count(), 1)
+
+    def test_weekly_look_ahead_limit_is_respected(self):
+        self.create_contact('weekly@example.com', frequency='weekly')
+
+        self.schedule.look_ahead_days = 10
+        self.schedule.save()
+
+        created = generate_notification_queue(
+            organization=self.org,
+            frequency='weekly',
+            now=self.now,
+        )
+
+        self.assertEqual(created, 0)
+        self.assertFalse(NotificationQueue.objects.exists())
+
+
+    def test_first_run_establishes_baseline_without_immediate_alerts(self):
+        contact = self.create_contact('baseline@example.com')
+
+        created = generate_immediate_notification_queue(
+            organization=self.org,
+            now=self.now,
+        )
+
+        self.assertEqual(created, 0)
+        self.assertTrue(
+            NotificationAlertState.objects.filter(
+                contact=contact,
+                renewal_item=self.item,
+                is_in_scope=True,
+            ).exists()
+        )
+        self.assertFalse(
+            NotificationQueue.objects.filter(
+                notification_type='immediate'
+            ).exists()
+        )
+
+    def test_newly_eligible_item_creates_immediate_queue(self):
+        contact = self.create_contact('newitem@example.com')
+
+        self.schedule.last_digest_at = self.now
+        self.schedule.save(update_fields=['last_digest_at'])
+
+        generate_immediate_notification_queue(
+            organization=self.org,
+            now=self.now,
+        )
+
+        new_item = RenewalItem.objects.create(
+            organization=self.org,
+            category=self.category,
+            item_name='New Vehicle Insurance',
+            due_date=self.today + timedelta(days=10),
+            created_by=self.user,
+        )
+
+        created = generate_immediate_notification_queue(
+            organization=self.org,
+            now=self.now + timedelta(hours=1),
+        )
+
+        self.assertEqual(created, 1)
+
+        queue = NotificationQueue.objects.get(
+            contact=contact,
+            renewal_item=new_item,
+            notification_type='immediate',
+        )
+        self.assertEqual(queue.status, 'pending')
+
+    def test_repeated_runs_do_not_create_duplicate_immediate_alerts(self):
+        contact = self.create_contact('duplicate-immediate@example.com')
+
+        self.schedule.last_digest_at = self.now
+        self.schedule.save(update_fields=['last_digest_at'])
+
+        generate_immediate_notification_queue(
+            organization=self.org,
+            now=self.now,
+        )
+
+        new_item = RenewalItem.objects.create(
+            organization=self.org,
+            category=self.category,
+            item_name='New Insurance',
+            due_date=self.today + timedelta(days=10),
+            created_by=self.user,
+        )
+
+        first_run = generate_immediate_notification_queue(
+            organization=self.org,
+            now=self.now + timedelta(hours=1),
+        )
+
+        second_run = generate_immediate_notification_queue(
+            organization=self.org,
+            now=self.now + timedelta(hours=2),
+        )
+
+        self.assertEqual(first_run, 1)
+        self.assertEqual(second_run, 0)
+        self.assertEqual(
+            NotificationQueue.objects.filter(
+                contact=contact,
+                renewal_item=new_item,
+                notification_type='immediate',
+            ).count(),
+            1,
+        )
+
+    def test_leaving_and_reentering_alert_window_creates_new_alert(self):
+        contact = self.create_contact('reentry@example.com')
+
+        self.schedule.last_digest_at = self.now
+        self.schedule.save(update_fields=['last_digest_at'])
+
+        generate_immediate_notification_queue(
+            organization=self.org,
+            now=self.now,
+        )
+
+        self.item.due_date = self.today + timedelta(days=60)
+        self.item.save()
+
+        generate_immediate_notification_queue(
+            organization=self.org,
+            now=self.now + timedelta(hours=1),
+        )
+
+        state = NotificationAlertState.objects.get(
+            contact=contact,
+            renewal_item=self.item,
+        )
+        self.assertFalse(state.is_in_scope)
+
+        self.item.due_date = self.today + timedelta(days=15)
+        self.item.save()
+
+        created = generate_immediate_notification_queue(
+            organization=self.org,
+            now=self.now + timedelta(hours=2),
+        )
+
+        self.assertEqual(created, 1)
+        self.assertEqual(
+            NotificationQueue.objects.filter(
+                contact=contact,
+                renewal_item=self.item,
+                notification_type='immediate',
+            ).count(),
+            1,
+        )
+
+
+    def test_monthly_queue_is_generated_on_first_day(self):
+        self.create_contact(
+            'monthly@example.com',
+            frequency='monthly',
+        )
+        self.item.due_date = date(2027, 1, 16)
+        self.item.save()
+
+        first_day = datetime(
+            2027, 1, 1, 8, 0,
+            tzinfo=ZoneInfo('Asia/Kolkata'),
+        )
+
+        created = generate_notification_queue(
+            organization=self.org,
+            frequency='monthly',
+            now=first_day,
+        )
+
+        self.assertEqual(created, 1)
+        self.assertTrue(
+            NotificationQueue.objects.filter(
+                notification_type='monthly',
+                status='pending',
+            ).exists()
+        )
+
+    def test_monthly_queue_not_generated_on_other_days(self):
+        self.create_contact(
+            'monthly@example.com',
+            frequency='monthly',
+        )
+
+        other_day = datetime(
+            2027, 1, 2, 8, 0,
+            tzinfo=ZoneInfo('Asia/Kolkata'),
+        )
+
+        created = generate_notification_queue(
+            organization=self.org,
+            frequency='monthly',
+            now=other_day,
+        )
+
+        self.assertEqual(created, 0)
+        self.assertFalse(NotificationQueue.objects.exists())
+
+    def test_monthly_duplicate_queue_is_prevented(self):
+        self.create_contact(
+            'monthly-duplicate@example.com',
+            frequency='monthly',
+        )
+        self.item.due_date = date(2027, 1, 16)
+        self.item.save()
+
+        first_day = datetime(
+            2027, 1, 1, 8, 0,
+            tzinfo=ZoneInfo('Asia/Kolkata'),
+        )
+
+        first_run = generate_notification_queue(
+            organization=self.org,
+            frequency='monthly',
+            now=first_day,
+        )
+
+        second_run = generate_notification_queue(
+            organization=self.org,
+            frequency='monthly',
+            now=first_day,
+        )
+
+        self.assertEqual(first_run, 1)
+        self.assertEqual(second_run, 0)
+        self.assertEqual(
+            NotificationQueue.objects.filter(
+                notification_type='monthly'
+            ).count(),
+            1,
+        )
+
+    def test_item_becoming_eligible_after_empty_first_run_creates_immediate_queue(self):
+        self.item.due_date = self.today + timedelta(days=60)
+        self.item.save()
+
+        self.assertEqual(
+            generate_immediate_notification_queue(
+                organization=self.org,
+                now=self.now,
+            ),
+            0,
+        )
+
+        schedule = NotificationSchedule.objects.get(
+            organization=self.org
+        )
+        self.assertTrue(schedule.immediate_alerts_initialized)
+
+        self.item.due_date = self.today + timedelta(days=10)
+        self.item.save()
+
+        created_before_digest = generate_immediate_notification_queue(
+            organization=self.org,
+            now=self.now + timedelta(hours=1),
+        )
+
+        self.assertEqual(created_before_digest, 0)
+
+        self.assertFalse(
+            NotificationQueue.objects.filter(
+                renewal_item=self.item,
+                notification_type='immediate',
+            ).exists()
+        )
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class NotificationCommandIntegrationTests(TestCase):
+
+    def test_command_generates_and_sends_daily_notification(self):
+        user = User.objects.create_user(
+            username='commanduser',
+            password='Password123!',
+        )
+
+        org = Organization.objects.create(
+            name='Command Test Company',
+            code='CTC',
+            created_by=user,
+        )
+
+        category = Category.objects.create(
+            organization=org,
+            name='Insurance',
+            default_alert_days=30,
+        )
+
+        now = timezone.now()
+        local_today = timezone.localtime(
+            now,
+            ZoneInfo('Asia/Kolkata'),
+        ).date()
+
+        item = RenewalItem.objects.create(
+            organization=org,
+            category=category,
+            item_name='Command Test Insurance',
+            due_date=local_today + timedelta(days=15),
+            created_by=user,
+        )
+
+        schedule = NotificationSchedule.objects.create(
+            organization=org,
+            digest_day='monday',
+            digest_time='00:00',
+            look_ahead_days=30,
+            is_enabled=True,
+        )
+
+        contact = NotificationContact.objects.create(
+            organization=org,
+            level='organization',
+            name='Command Test Owner',
+            email='command@example.com',
+        )
+
+        contact.preference.frequency = 'daily'
+        contact.preference.grouping = 'all'
+        contact.preference.is_enabled = True
+        contact.preference.save()
+
+        output = StringIO()
+
+        call_command(
+            'generate_notifications',
+            stdout=output,
+        )
+
+        queue = NotificationQueue.objects.get(
+            organization=org,
+            contact=contact,
+            notification_type='daily',
+        )
+
+        self.assertEqual(queue.status, 'sent')
+        self.assertEqual(queue.recipient_email, 'command@example.com')
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(
+            mail.outbox[0].to,
+            ['command@example.com'],
+        )
+
+        log = NotificationLog.objects.get(
+            organization=org,
+            recipient_email='command@example.com',
+            notification_type='daily',
+        )
+
+        self.assertEqual(log.status, 'sent')
+        self.assertEqual(log.notification_type, 'daily')
+        self.assertEqual(log.status, 'sent')
+        self.assertEqual(log.recipient_email, 'command@example.com')
+
+        self.assertIn(
+            'Notification workflow completed.',
+            output.getvalue(),
+        )

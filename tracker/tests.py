@@ -1,17 +1,20 @@
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
+from openpyxl import Workbook
 
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from organizations.models import Organization, OrganizationMembership
-from accounts.models import User
-from organizations.models import Organization
+from .import_services import validate_excel_file, import_renewal_items
 from .models import AuditLog, Category, RenewalHistory, RenewalItem
+from accounts.models import User
+from organizations.models import Organization, OrganizationMembership
 
 
 class TrackerModelTests(TestCase):
@@ -728,3 +731,331 @@ class RenewalItemViewTests(TestCase):
                 action='cancel',
             ).exists()
         )
+
+class ExcelImportTests(TestCase):
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='excel_admin',
+            password='Password123!',
+        )
+
+        self.other_admin = User.objects.create_user(
+            username='excel_other_admin',
+            password='Password123!',
+        )
+
+        self.viewer = User.objects.create_user(
+            username='excel_viewer',
+            password='Password123!',
+        )
+
+        self.organization = Organization.objects.create(
+            name='Excel Test Company',
+            code='EXCEL1',
+            created_by=self.admin,
+        )
+
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.admin,
+            role='company_admin',
+        )
+
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.other_admin,
+            role='company_admin',
+        )
+
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.viewer,
+            role='viewer',
+        )
+
+        self.category = Category.objects.create(
+            organization=self.organization,
+            name='Insurance',
+        )
+
+    def create_excel_file(self, rows, filename='items.xlsx'):
+        workbook = Workbook()
+        worksheet = workbook.active
+
+        for row in rows:
+            worksheet.append(row)
+
+        output = BytesIO()
+        workbook.save(output)
+        output.seek(0)
+
+        return SimpleUploadedFile(
+            filename,
+            output.read(),
+            content_type=(
+                'application/vnd.openxmlformats-officedocument.'
+                'spreadsheetml.sheet'
+            ),
+        )
+
+    def test_valid_excel_file_passes_validation(self):
+        excel_file = self.create_excel_file([
+            ['item_name', 'category', 'due_date'],
+            ['Office Insurance', 'Insurance', '2027-06-30'],
+        ])
+
+        valid_rows, errors = validate_excel_file(
+            excel_file,
+            self.organization,
+        )
+
+        self.assertEqual(len(valid_rows), 1)
+        self.assertEqual(errors, [])
+        self.assertEqual(
+            valid_rows[0]['item_name'],
+            'Office Insurance',
+        )
+        self.assertEqual(
+            valid_rows[0]['category_id'],
+            self.category.id,
+        )
+
+    def test_invalid_category_is_rejected(self):
+        excel_file = self.create_excel_file([
+            ['item_name', 'category', 'due_date'],
+            ['Office Insurance', 'Unknown Category', '2027-06-30'],
+        ])
+
+        valid_rows, errors = validate_excel_file(
+            excel_file,
+            self.organization,
+        )
+
+        self.assertEqual(valid_rows, [])
+        self.assertEqual(len(errors), 1)
+        self.assertIn(
+            'does not exist',
+            errors[0]['messages'][0],
+        )
+
+    def test_missing_required_column_is_rejected(self):
+        excel_file = self.create_excel_file([
+            ['item_name', 'category'],
+            ['Office Insurance', 'Insurance'],
+        ])
+
+        valid_rows, errors = validate_excel_file(
+            excel_file,
+            self.organization,
+        )
+
+        self.assertEqual(valid_rows, [])
+        self.assertTrue(errors)
+        self.assertIn('due_date', errors[0])
+
+    def test_import_creates_items_and_audit_logs(self):
+        excel_file = self.create_excel_file([
+            ['item_name', 'category', 'due_date'],
+            ['Office Insurance', 'Insurance', '2027-06-30'],
+        ])
+
+        valid_rows, errors = validate_excel_file(
+            excel_file,
+            self.organization,
+        )
+
+        self.assertFalse(errors)
+
+        imported_count = import_renewal_items(
+            valid_rows,
+            self.organization,
+            self.admin,
+        )
+
+        self.assertEqual(imported_count, 1)
+
+        item = RenewalItem.objects.get(
+            organization=self.organization,
+            item_name='Office Insurance',
+        )
+
+        self.assertEqual(item.category, self.category)
+        self.assertEqual(item.created_by, self.admin)
+
+        self.assertTrue(
+            AuditLog.objects.filter(
+                organization=self.organization,
+                action='create',
+                record_id=str(item.pk),
+            ).exists()
+        )
+
+    def test_company_admin_can_preview_and_confirm_import(self):
+        self.client.force_login(self.admin)
+
+        excel_file = self.create_excel_file([
+            ['item_name', 'category', 'due_date'],
+            ['Office Insurance', 'Insurance', '2027-06-30'],
+        ])
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_import',
+                args=[self.organization.id],
+            ),
+            {
+                'action': 'preview',
+                'excel_file': excel_file,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['can_confirm'])
+        self.assertContains(response, 'Insurance')
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_import',
+                args=[self.organization.id],
+            ),
+            {'action': 'confirm'},
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.assertTrue(
+            RenewalItem.objects.filter(
+                organization=self.organization,
+                item_name='Office Insurance',
+            ).exists()
+        )
+
+    def test_invalid_file_extension_shows_form_error(self):
+        self.client.force_login(self.admin)
+
+        invalid_file = SimpleUploadedFile(
+            'items.csv',
+            b'invalid file',
+            content_type='text/csv',
+        )
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_import',
+                args=[self.organization.id],
+            ),
+            {
+                'action': 'preview',
+                'excel_file': invalid_file,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['form'].errors)
+        self.assertContains(response, 'Only .xlsx Excel files are supported.')
+
+    def test_viewer_cannot_access_excel_import(self):
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(
+            reverse(
+                'tracker:item_import',
+                args=[self.organization.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_another_user_cannot_confirm_someone_elses_preview(self):
+        self.client.force_login(self.admin)
+
+        excel_file = self.create_excel_file([
+            ['item_name', 'category', 'due_date'],
+            ['Office Insurance', 'Insurance', '2027-06-30'],
+        ])
+
+        self.client.post(
+            reverse(
+                'tracker:item_import',
+                args=[self.organization.id],
+            ),
+            {
+                'action': 'preview',
+                'excel_file': excel_file,
+            },
+        )
+
+        # Switch to another authorized company admin.
+        self.client.force_login(self.other_admin)
+
+        response = self.client.post(
+            reverse(
+                'tracker:item_import',
+                args=[self.organization.id],
+            ),
+            {'action': 'confirm'},
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.assertFalse(
+            RenewalItem.objects.filter(
+                organization=self.organization,
+                item_name='Office Insurance',
+            ).exists()
+        )
+
+    def test_blank_header_cells_are_ignored(self):
+        excel_file = self.create_excel_file([
+            ['item_name', 'category', 'due_date', None, None],
+            ['Office Insurance', 'Insurance', '2027-06-30', None, None],
+        ])
+
+        valid_rows, errors = validate_excel_file(
+            excel_file,
+            self.organization,
+        )
+
+        self.assertEqual(len(valid_rows), 1)
+        self.assertEqual(errors, [])
+
+    def test_invalid_currency_is_rejected(self):
+        excel_file = self.create_excel_file([
+            ['item_name', 'category', 'due_date', 'currency'],
+            ['Office Insurance', 'Insurance', '2027-06-30', 'IN1'],
+        ])
+
+        valid_rows, errors = validate_excel_file(
+            excel_file,
+            self.organization,
+        )
+
+        self.assertEqual(valid_rows, [])
+        self.assertTrue(errors)
+        self.assertIn(
+            'Currency must contain exactly 3 alphabetic characters.',
+            errors[0]['messages'],
+        )
+
+    def test_more_than_1000_rows_is_rejected(self):
+        rows = [
+            ['item_name', 'category', 'due_date'],
+        ]
+
+        for number in range(1001):
+            rows.append([
+                f'Insurance Item {number}',
+                'Insurance',
+                '2027-06-30',
+            ])
+
+        excel_file = self.create_excel_file(rows)
+
+        valid_rows, errors = validate_excel_file(
+            excel_file,
+            self.organization,
+        )
+
+        self.assertEqual(valid_rows, [])
+        self.assertIn('1000', errors[0])
