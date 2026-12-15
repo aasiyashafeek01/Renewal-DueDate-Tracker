@@ -1,6 +1,6 @@
 import hashlib
 
-from datetime import date, timedelta, datetime
+from datetime import date, timedelta, datetime, time
 from importlib import import_module
 from io import StringIO
 from types import SimpleNamespace
@@ -24,6 +24,9 @@ from notifications.services import (
     get_upcoming_items,
     get_item_recipients,
     get_notification_candidates,
+    generate_notification_queue,
+    generate_immediate_notification_queue,
+    process_notification_queue,
 )
 from .models import (
     NotificationAlertState,
@@ -1806,7 +1809,7 @@ class NotificationCommandIntegrationTests(TestCase):
         schedule = NotificationSchedule.objects.create(
             organization=org,
             digest_day='monday',
-            digest_time='00:00',
+            digest_time=time(0, 0),
             look_ahead_days=30,
             is_enabled=True,
         )
@@ -1860,3 +1863,270 @@ class NotificationCommandIntegrationTests(TestCase):
             'Notification workflow completed.',
             output.getvalue(),
         )
+
+    def test_weekly_digest_email_is_sent(self):
+        user = User.objects.create_user(
+            username='weeklyuser',
+            password='Password123!',
+        )
+        org = Organization.objects.create(
+            name='Weekly Company',
+            code='WKC',
+            created_by=user,
+        )
+        category = Category.objects.create(
+            organization=org,
+            name='Insurance',
+            default_alert_days=30,
+        )
+        today = timezone.localdate()
+        item = RenewalItem.objects.create(
+            organization=org,
+            category=category,
+            item_name='Weekly Insurance',
+            due_date=today + timedelta(days=10),
+            created_by=user,
+        )
+        schedule = NotificationSchedule.objects.create(
+            organization=org,
+            digest_day=today.strftime('%A').lower(),
+            digest_time=time(0, 0),
+            look_ahead_days=30,
+            is_enabled=True,
+        )
+        contact = NotificationContact.objects.create(
+            organization=org,
+            level='organization',
+            name='Weekly Owner',
+            email='weekly@example.com',
+        )
+        contact.preference.frequency = 'weekly'
+        contact.preference.grouping = 'all'
+        contact.preference.save()
+
+        now = timezone.now()
+
+        created = generate_notification_queue(
+            organization=org,
+            frequency='weekly',
+            now=now,
+        )
+        self.assertEqual(created, 1)
+
+        result = process_notification_queue(now=now)
+
+        self.assertEqual(result['sent'], 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['weekly@example.com'])
+        self.assertIn('Weekly Insurance', mail.outbox[0].body)
+
+    def test_immediate_alert_email_is_sent_for_newly_eligible_item(self):
+        user = User.objects.create_user(
+            username='immediateuser',
+            password='Password123!',
+        )
+        org = Organization.objects.create(
+            name='Immediate Company',
+            code='IMC',
+            created_by=user,
+        )
+        category = Category.objects.create(
+            organization=org,
+            name='Insurance',
+            default_alert_days=30,
+        )
+        today = timezone.localdate()
+
+        schedule = NotificationSchedule.objects.create(
+            organization=org,
+            digest_day='sunday',
+            digest_time=time(8, 0),
+            look_ahead_days=30,
+            is_enabled=True,
+            last_digest_at=timezone.now(),
+            immediate_alerts_initialized=True,
+        )
+        contact = NotificationContact.objects.create(
+            organization=org,
+            level='organization',
+            name='Immediate Owner',
+            email='immediate@example.com',
+        )
+        contact.preference.frequency = 'daily'
+        contact.preference.grouping = 'all'
+        contact.preference.save()
+
+        # Establish the initial alert-state baseline.
+        generate_immediate_notification_queue(
+            organization=org,
+            now=timezone.now(),
+        )
+
+        item = RenewalItem.objects.create(
+            organization=org,
+            category=category,
+            item_name='Newly Eligible Insurance',
+            due_date=today + timedelta(days=10),
+            created_by=user,
+        )
+
+        now = timezone.now() + timedelta(minutes=1)
+
+        created = generate_immediate_notification_queue(
+            organization=org,
+            now=now,
+        )
+        self.assertEqual(created, 1)
+
+        result = process_notification_queue(now=now)
+
+        self.assertEqual(result['sent'], 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['immediate@example.com'])
+        self.assertIn('Newly Eligible Insurance', mail.outbox[0].body)
+
+    def test_all_owner_levels_receive_notification_emails(self):
+        user = User.objects.create_user(
+            username='ownersuser',
+            password='Password123!',
+        )
+        org = Organization.objects.create(
+            name='Owners Company',
+            code='OWC',
+            created_by=user,
+        )
+        category = Category.objects.create(
+            organization=org,
+            name='Insurance',
+            default_alert_days=30,
+        )
+        today = timezone.localdate()
+
+        item = RenewalItem.objects.create(
+            organization=org,
+            category=category,
+            item_name='Shared Owner Insurance',
+            due_date=today + timedelta(days=10),
+            owner_name='External Item Owner',
+            owner_email='external@example.com',
+            created_by=user,
+        )
+
+        schedule = NotificationSchedule.objects.create(
+            organization=org,
+            digest_day=today.strftime('%A').lower(),
+            digest_time=time(0, 0),
+            look_ahead_days=30,
+            is_enabled=True,
+        )
+
+        contacts = [
+            ('organization', None, 'orgowner@example.com'),
+            ('category', category, 'categoryowner@example.com'),
+        ]
+
+        for level, contact_category, email in contacts:
+            contact = NotificationContact.objects.create(
+                organization=org,
+                level=level,
+                category=contact_category,
+                name=f'{level} Owner',
+                email=email,
+            )
+            contact.preference.frequency = 'daily'
+            contact.preference.grouping = 'all'
+            contact.preference.save()
+
+        now = timezone.now()
+
+        created = generate_notification_queue(
+            organization=org,
+            frequency='daily',
+            now=now,
+        )
+        self.assertEqual(created, 2)
+
+        result = process_notification_queue(now=now)
+
+        self.assertEqual(result['sent'], 2)
+        self.assertEqual(len(mail.outbox), 2)
+
+        recipients = {
+            email
+            for message in mail.outbox
+            for email in message.to
+        }
+
+        self.assertEqual(
+            recipients,
+            {
+                'orgowner@example.com',
+                'categoryowner@example.com',
+            },
+        )
+
+        # The external item owner is also checked separately below.
+        from notifications.services import get_item_recipients
+
+        item_recipients = get_item_recipients(item)
+        self.assertIn(
+            'external@example.com',
+            {contact.email for contact in item_recipients},
+        )
+
+    def test_external_item_owner_receives_notification_email(self):
+        user = User.objects.create_user(
+            username='externaluser',
+            password='Password123!',
+        )
+        org = Organization.objects.create(
+            name='External Company',
+            code='EXC',
+            created_by=user,
+        )
+        category = Category.objects.create(
+            organization=org,
+            name='Insurance',
+            default_alert_days=30,
+        )
+        today = timezone.localdate()
+
+        item = RenewalItem.objects.create(
+            organization=org,
+            category=category,
+            item_name='External Owner Insurance',
+            due_date=today + timedelta(days=10),
+            owner_name='External Owner',
+            owner_email='external-owner@example.com',
+            created_by=user,
+        )
+
+        contact = NotificationContact.objects.get(
+            organization=org,
+            level='item',
+            email='external-owner@example.com',
+        )
+        contact.preference.frequency = 'daily'
+        contact.preference.grouping = 'item'
+        contact.preference.save()
+
+        now = timezone.now()
+
+        created = generate_notification_queue(
+            organization=org,
+            frequency='daily',
+            now=now,
+        )
+        self.assertEqual(created, 1)
+
+        result = process_notification_queue(now=now)
+
+        self.assertEqual(result['sent'], 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(
+            mail.outbox[0].to,
+            ['external-owner@example.com'],
+        )
+        self.assertIn('External Owner Insurance', mail.outbox[0].body)
+
+

@@ -472,10 +472,13 @@ def process_notification_queue(batch_size=100, now=None):
             queue.attempts += 1
             queue.save(update_fields=['status', 'attempts'])
 
+        subject = 'Renewal Reminder'
         try:
+            subject, message = _build_notification_email(queue)
+
             result = send_mail(
-                subject=queue.payload.get('subject', 'Renewal Reminder'),
-                message=queue.payload.get('message', ''),
+                subject=subject,
+                message=message,
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[queue.contact.email],
                 fail_silently=False,
@@ -511,7 +514,7 @@ def process_notification_queue(batch_size=100, now=None):
                     queue_entry=queue,
                     recipient_email=queue.contact.email,
                     notification_type=queue.notification_type,
-                    subject=queue.payload.get('subject', 'Renewal Reminder'),
+                    subject=subject,
                     status='failed',
                     attempt_number=queue.attempts,
                     error_message=str(exc),
@@ -543,7 +546,7 @@ def process_notification_queue(batch_size=100, now=None):
                 queue_entry=queue,
                 recipient_email=queue.contact.email,
                 notification_type=queue.notification_type,
-                subject=queue.payload.get('subject', 'Renewal Reminder'),
+                subject=subject,
                 status='sent',
                 attempt_number=queue.attempts,
                 payload=queue.payload,

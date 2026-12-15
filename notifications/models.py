@@ -1,4 +1,5 @@
 import hashlib
+from datetime import time
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
@@ -310,7 +311,7 @@ class NotificationSchedule(models.Model):
 
     immediate_alerts_initialized = models.BooleanField(default=False)
 
-    digest_time = models.TimeField(default='08:00')
+    digest_time = models.TimeField(default=time(8, 0))
 
     look_ahead_days = models.PositiveIntegerField(default=30)
 
