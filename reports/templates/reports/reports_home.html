@@ -33,5 +33,20 @@
             View Finance Report
         </a>
     </section>
+
+    <hr>
+
+    <section>
+        <h3>HR Document Expiry Report</h3>
+        <p>
+            View upcoming employee document expirations across
+            selected categories and date ranges. Renewal costs
+            are excluded from this report.
+        </p>
+        <a href="{% url 'reports:hr_expiry' organization.id %}">
+            View HR Expiry Report
+        </a>
+    </section>
+
 </div>
 {% endblock %}

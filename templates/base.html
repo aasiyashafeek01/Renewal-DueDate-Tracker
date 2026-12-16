@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -19,6 +20,7 @@
                 {% if organization %}
                     | <a href="{% url 'tracker:item_list' organization.id %}">Items</a>
                     | <a href="{% url 'tracker:category_list' organization.id %}">Categories</a>
+                    | <a href="{% url 'reports:home' organization.id %}">Reports</a>
 
                     {% if role == 'Company Admin' or role == 'Super User' %}
                         | <a href="{% url 'accounts:user_create' %}">Create User</a>
