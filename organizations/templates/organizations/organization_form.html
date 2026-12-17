@@ -1,33 +1,75 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>
-        {% if organization %}Edit Organization{% else %}Create Organization{% endif %}
-    </title>
-</head>
-<body>
 
-    {% if organization %}
-        <h1>Edit Organization</h1>
-    {% else %}
-        <h1>Create Organization</h1>
-    {% endif %}
+{% extends "base.html" %}
 
-    {% if messages %}
-        {% for message in messages %}
-            <p>{{ message }}</p>
-        {% endfor %}
-    {% endif %}
+{% block title %}
+    {% if organization %}Edit Organization{% else %}Create Organization{% endif %}
+{% endblock %}
 
-    <form method="POST">
-        {% csrf_token %}
-        {{ form.as_p }}
+{% block content %}
+<div class="organization-form-page">
 
-        <button type="submit">
-            {% if organization %}Save Changes{% else %}Create Organization{% endif %}
-        </button>
-    </form>
+    <div class="organization-form-heading">
+        <a href="{% url 'organizations:organization_list' %}"
+           class="back-link">
+            ← Back to Organizations
+        </a>
 
-</body>
-</html>
+        <h1>
+            {% if organization %}Edit Organization{% else %}Create Organization{% endif %}
+        </h1>
+
+        <p>
+            {% if organization %}
+                Update the organization's details.
+            {% else %}
+                Register a new organization in the tracker.
+            {% endif %}
+        </p>
+    </div>
+
+    <section class="form-panel organization-form-panel">
+
+        {% if form.non_field_errors %}
+            <div class="form-error-summary">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <form method="post">
+            {% csrf_token %}
+
+            <div class="organization-form-fields">
+                {% for field in form %}
+                    <div class="form-field">
+                        <label for="{{ field.id_for_label }}">
+                            {{ field.label }}
+                        </label>
+
+                        {{ field }}
+
+                        {% if field.help_text %}
+                            <small class="field-help">{{ field.help_text }}</small>
+                        {% endif %}
+
+                        {% for error in field.errors %}
+                            <span class="field-errors">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            <div class="form-actions">
+                <a href="{% url 'organizations:organization_list' %}"
+                   class="secondary-action">
+                    Cancel
+                </a>
+
+                <button type="submit" class="primary-action">
+                    {% if organization %}Save Changes{% else %}Create Organization{% endif %}
+                </button>
+            </div>
+        </form>
+    </section>
+
+</div>
+{% endblock %}

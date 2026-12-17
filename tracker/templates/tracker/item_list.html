@@ -1,114 +1,173 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Renewal Items - {{ organization.name }}</title>
-</head>
-<body>
-    <h1>Renewal Items - {{ organization.name }}</h1>
+{% extends 'base.html' %}
 
-    <p>
-        <a href="{% url 'tracker:category_list' organization.id %}">Categories</a>
-        {% if can_manage %}
-            | <a href="{% url 'notifications:notification_settings' organization.id %}">Notification Settings</a>
-        {% endif %}
-    </p>
+{% block title %}Renewal Items | {{ organization.name }}{% endblock %}
+
+{% block content %}
+
+<div class="items-page-heading">
+    <div>
+        <h1>Renewal Items</h1>
+        <p>Manage and monitor renewals for {{ organization.name }}.</p>
+    </div>
 
     {% if can_manage %}
-        <p>
-            <a href="{% url 'tracker:item_create' organization.id %}">Add Renewal Item</a>
-            |
-            <a href="{% url 'tracker:item_import' organization.id %}">Import from Excel</a>
-        </p>
+        <div class="items-header-actions">
+            <a href="{% url 'tracker:item_import' organization.id %}" class="secondary-action">
+                Import from Excel
+            </a>
+            <a href="{% url 'tracker:item_create' organization.id %}" class="primary-action">
+                + Add Renewal Item
+            </a>
+        </div>
     {% endif %}
+</div>
 
-    <hr>
+<div class="items-toolbar">
+    <div class="toolbar-links">
+        {% if can_manage %}
+            <a href="{% url 'notifications:notification_settings' organization.id %}">
+                Notification Settings
+            </a>
+        {% endif %}
+    </div>
+</div>
 
-    <form method="get">
-        <input
-            type="text"
-            name="q"
-            value="{{ search }}"
-            placeholder="Search items"
-        >
+<!-- Search and filters -->
 
-        <select name="category">
-            <option value="">All categories</option>
-            {% for category in categories %}
-                <option value="{{ category.id }}"
-                    {% if selected_category == category.id|stringformat:"s" %}selected{% endif %}>
-                    {{ category.name }}
-                </option>
-            {% endfor %}
-        </select>
+<div class="filter-panel">
+    <div class="filter-heading">
+        <h2>Search & Filter</h2>
+        <a href="{% url 'tracker:item_list' organization.id %}" class="clear-filter">
+            Clear filters
+        </a>
+    </div>
 
-        <select name="status">
-            <option value="">All statuses</option>
-            {% for value, label in status_choices %}
-                <option value="{{ value }}"
-                    {% if selected_status == value %}selected{% endif %}>
-                    {{ label }}
-                </option>
-            {% endfor %}
-        </select>
+    <form method="get" class="item-filter-form">
+        <div class="filter-field search-field">
+            <label for="item-search">Search items</label>
+            <input
+                type="text"
+                id="item-search"
+                name="q"
+                value="{{ search }}"
+                placeholder="Search by item name or reference..."
+            >
+        </div>
 
-        <button type="submit">Search / Filter</button>
-        <a href="{% url 'tracker:item_list' organization.id %}">Clear</a>
+        <div class="filter-field">
+            <label for="category-filter">Category</label>
+            <select id="category-filter" name="category">
+                <option value="">All categories</option>
+                {% for category in categories %}
+                    <option value="{{ category.id }}"
+                        {% if selected_category == category.id|stringformat:"s" %}selected{% endif %}>
+                        {{ category.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="filter-field">
+            <label for="status-filter">Status</label>
+            <select id="status-filter" name="status">
+                <option value="">All statuses</option>
+                {% for value, label in status_choices %}
+                    <option value="{{ value }}"
+                        {% if selected_status == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="filter-submit">
+            <button type="submit">Apply Filters</button>
+        </div>
     </form>
+</div>
 
-    <hr>
+<!-- Items table -->
+
+<div class="items-table-panel">
+    <div class="items-table-heading">
+        <h2>All Items</h2>
+        <span>{{ items|length }} items shown</span>
+    </div>
 
     {% if items %}
-        <table border="1" cellpadding="8">
-            <thead>
-                <tr>
-                    <th>Item</th>
-                    <th>Category</th>
-                    <th>Reference</th>
-                    <th>Due Date</th>
-                    <th>Owner</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for item in items %}
+        <div class="table-scroll">
+            <table class="items-table">
+                <thead>
                     <tr>
-                        <td>{{ item.item_name }}</td>
-                        <td>{{ item.category.name }}</td>
-                        <td>{{ item.reference_number|default:"-" }}</td>
-                        <td>{{ item.due_date }}</td>
-                        <td>{{ item.owner_name|default:"-" }}</td>
-                        <td>{{ item.get_status_display }}</td>
-                        <td>
-                            <a href="{% url 'tracker:item_detail' organization.id item.pk %}">View</a>
-
-                            {% if can_edit %}
-                                |
-                                <a href="{% url 'tracker:item_edit' organization.id item.pk %}">Edit</a>
-                            {% endif %}
-
-                            {% if can_manage %}
-                                |
-                                <form method="post"
-                                      action="{% url 'tracker:item_delete' organization.id item.pk %}"
-                                      style="display:inline;">
-                                    {% csrf_token %}
-                                    <button type="submit"
-                                            onclick="return confirm('Delete this item?');">
-                                        Delete
-                                    </button>
-                                </form>
-                            {% endif %}
-                        </td>
+                        <th>Item Name</th>
+                        <th>Category</th>
+                        <th>Reference</th>
+                        <th>Due Date</th>
+                        <th>Owner</th>
+                        <th>Status</th>
+                        <th>Actions</th>
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+
+                <tbody>
+                    {% for item in items %}
+                        <tr>
+                            <td class="item-name-cell">
+                                {{ item.item_name }}
+                            </td>
+
+                            <td>{{ item.category.name }}</td>
+
+                            <td>{{ item.reference_number|default:"-" }}</td>
+
+                            <td class="due-date-cell">
+                                {{ item.due_date|date:"d M Y" }}
+                            </td>
+
+                            <td>{{ item.owner_name|default:"-" }}</td>
+
+                            <td>
+                                <span class="status-badge status-{{ item.status|lower }}">
+                                    {{ item.get_status_display }}
+                                </span>
+                            </td>
+
+                            <td>
+                                <div class="item-actions">
+                                    <a href="{% url 'tracker:item_detail' organization.id item.pk %}">
+                                        View
+                                    </a>
+
+                                    {% if can_edit %}
+                                        <a href="{% url 'tracker:item_edit' organization.id item.pk %}">
+                                            Edit
+                                        </a>
+                                    {% endif %}
+
+                                    {% if can_manage %}
+                                        <form method="post"
+                                              action="{% url 'tracker:item_delete' organization.id item.pk %}"
+                                              onsubmit="return confirm('Delete this item?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="delete-action">
+                                                Delete
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     {% else %}
-        <p>No renewal items found.</p>
+        <div class="items-empty-state">
+            <h3>No renewal items found</h3>
+            <p>Try changing your search or filter criteria.</p>
+        </div>
     {% endif %}
-</body>
-</html>
+</div>
+
+{% endblock %}

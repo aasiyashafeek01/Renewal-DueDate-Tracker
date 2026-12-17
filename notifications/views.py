@@ -7,7 +7,7 @@ from django.views.decorators.http import require_http_methods,require_POST
 
 from tracker.models import AuditLog
 from tracker.views import can_manage_categories, get_accessible_organizations
-from organizations.models import Organization
+from organizations.models import Organization, OrganizationMembership
 
 from .forms import (
     CategoryNotificationContactForm,
@@ -33,6 +33,17 @@ def _get_managed_organization(user, organization_id):
         raise PermissionDenied
     return organization
 
+def _get_navigation_role(user, organization):
+    if user.is_application_superuser:
+        return 'Super User'
+
+    membership = get_object_or_404(
+        OrganizationMembership,
+        user=user,
+        organization=organization,
+        is_active=True,
+    )
+    return membership.get_role_display()
 
 def _ensure_org_schedule(organization):
     schedule, _ = NotificationSchedule.objects.get_or_create(
@@ -100,6 +111,7 @@ def notification_settings(request, organization_id):
 
     return render(request, 'notifications/settings.html', {
         'organization': organization,
+        'role': _get_navigation_role(request.user, organization),
         'schedule': schedule,
         'org_contacts': org_contacts,
         'category_contacts': category_contacts,
@@ -144,6 +156,7 @@ def schedule_edit(request, organization_id):
     return render(request, 'notifications/schedule_form.html', {
         'organization': organization,
         'form': form,
+        'role': _get_navigation_role(request.user, organization),
     })
 
 
@@ -170,6 +183,7 @@ def _handle_contact_create(request, organization_id, form_class, title):
         'organization': organization,
         'form': form,
         'title': title,
+        'role': _get_navigation_role(request.user, organization),
     })
 
 
@@ -276,6 +290,7 @@ def contact_edit(request, organization_id, pk):
             'notifications/item_contact_preference_form.html',
             {
                 'form': form,
+                'role': _get_navigation_role(request.user, organization),
                 'organization': organization,
                 'contact': contact,
             },
@@ -365,6 +380,7 @@ def contact_edit(request, organization_id, pk):
         'notifications/contact_form.html',
         {
             'form': form,
+            'role': _get_navigation_role(request.user, organization),
             'organization': organization,
             'contact': contact,
         },
@@ -471,6 +487,7 @@ def notification_logs(request, organization_id):
     return render(request, 'notifications/logs.html', {
         'organization': organization,
         'logs': logs[:100],
+        'role': _get_navigation_role(request.user, organization),
         'selected_status': status_filter,
         'status_choices': NotificationLog.STATUS_CHOICES,
     })
@@ -496,6 +513,7 @@ def notification_queue(request, organization_id):
     return render(request, 'notifications/queue.html', {
         'organization': organization,
         'entries': entries[:100],
+        'role': _get_navigation_role(request.user, organization),
         'selected_status': status_filter,
         'selected_type': type_filter,
         'status_choices': NotificationQueue.STATUS_CHOICES,

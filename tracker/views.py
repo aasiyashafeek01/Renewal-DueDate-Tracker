@@ -53,6 +53,17 @@ def can_edit_items(user, organization):
         is_active=True,
     ).exists()
 
+def get_user_role(user, organization):
+    if user.is_application_superuser:
+        return 'Super User'
+
+    membership = get_object_or_404(
+        OrganizationMembership,
+        user=user,
+        organization=organization,
+        is_active=True,
+    )
+    return membership.get_role_display()
 
 # ---------------- CATEGORY MANAGEMENT ----------------
 
@@ -62,6 +73,16 @@ def category_list(request, organization_id):
         get_accessible_organizations(request.user),
         pk=organization_id,
     )
+    if request.user.is_application_superuser:
+        role = 'Super User'
+    else:
+        membership = get_object_or_404(
+            OrganizationMembership,
+            user=request.user,
+            organization=organization,
+            is_active=True,
+        )
+        role = membership.get_role_display()
 
     categories = Category.objects.filter(
         organization=organization,
@@ -69,6 +90,7 @@ def category_list(request, organization_id):
 
     return render(request, 'tracker/category_list.html', {
         'organization': organization,
+        'role': role,
         'categories': categories,
         'can_manage': can_manage_categories(request.user, organization),
     })
@@ -80,7 +102,16 @@ def category_create(request, organization_id):
         get_accessible_organizations(request.user),
         pk=organization_id,
     )
-
+    if request.user.is_application_superuser:
+        role = 'Super User'
+    else:
+        membership = get_object_or_404(
+            OrganizationMembership,
+            user=request.user,
+            organization=organization,
+            is_active=True,
+        )
+        role = membership.get_role_display()
     if not can_manage_categories(request.user, organization):
         raise PermissionDenied
 
@@ -96,6 +127,7 @@ def category_create(request, organization_id):
 
     return render(request, 'tracker/category_form.html', {
         'form': form,
+        'role': role,
         'organization': organization,
         'title': 'Add Category',
     })
@@ -117,6 +149,17 @@ def category_edit(request, organization_id, pk):
         organization=organization,
     )
 
+    if request.user.is_application_superuser:
+        role = 'Super User'
+    else:
+        membership = get_object_or_404(
+            OrganizationMembership,
+            user=request.user,
+            organization=organization,
+            is_active=True,
+        )
+        role = membership.get_role_display()
+
     form = CategoryForm(request.POST or None, instance=category)
 
     if request.method == 'POST' and form.is_valid():
@@ -126,6 +169,7 @@ def category_edit(request, organization_id, pk):
 
     return render(request, 'tracker/category_form.html', {
         'form': form,
+        'role': role,
         'organization': organization,
         'title': 'Edit Category',
     })
@@ -164,6 +208,17 @@ def item_list(request, organization_id):
         pk=organization_id,
     )
 
+    if request.user.is_application_superuser:
+        role = 'Super User'
+    else:
+        membership = get_object_or_404(
+            OrganizationMembership,
+            user=request.user,
+            organization=organization,
+            is_active=True,
+        )
+        role = membership.get_role_display()
+
     items = RenewalItem.objects.filter(
         organization=organization,
     ).select_related('category', 'created_by')
@@ -190,6 +245,7 @@ def item_list(request, organization_id):
     return render(request, 'tracker/item_list.html', {
         'organization': organization,
         'items': items,
+        'role': role,
         'categories': Category.objects.filter(
             organization=organization,
         ).order_by('name'),
@@ -223,6 +279,8 @@ def item_detail(request, organization_id, pk):
         organization=organization,
     )
 
+    role = get_user_role(request.user, organization)
+
     renewal_history = item.history_entries.select_related(
         'renewed_to',
         'renewed_by',
@@ -233,6 +291,7 @@ def item_detail(request, organization_id, pk):
     return render(request, 'tracker/item_detail.html', {
         'organization': organization,
         'item': item,
+        'role': role,
         'renewal_history': renewal_history,
         'next_versions': next_versions,
         'can_manage': can_manage_items(request.user, organization),
@@ -254,6 +313,8 @@ def item_create(request, organization_id):
         request.POST or None,
         organization=organization,
     )
+
+    role = get_user_role(request.user, organization)
 
     if request.method == 'POST' and form.is_valid():
         with transaction.atomic():
@@ -281,6 +342,7 @@ def item_create(request, organization_id):
 
     return render(request, 'tracker/item_form.html', {
         'form': form,
+        'role': role,
         'organization': organization,
         'title': 'Add Renewal Item',
     })
@@ -301,6 +363,8 @@ def item_edit(request, organization_id, pk):
         pk=pk,
         organization=organization,
     )
+
+    role = get_user_role(request.user, organization)
 
     form = RenewalItemForm(
         request.POST or None,
@@ -343,6 +407,7 @@ def item_edit(request, organization_id, pk):
 
     return render(request, 'tracker/item_form.html', {
         'form': form,
+        'role': role,
         'organization': organization,
         'title': 'Edit Renewal Item',
     })
@@ -414,6 +479,7 @@ def item_renew(request, organization_id, pk):
             organization_id=organization.id,
             pk=item.pk,
         )
+    role = get_user_role(request.user, organization)
 
     initial = {
         'item_name': item.item_name,
@@ -509,6 +575,7 @@ def item_renew(request, organization_id, pk):
 
     return render(request, 'tracker/item_form.html', {
         'form': form,
+        'role': role,
         'organization': organization,
         'title': 'Renew Item',
     })
@@ -585,6 +652,8 @@ def item_import(request, organization_id):
         raise PermissionDenied
 
     session_key = f'excel_import_{organization.id}'
+
+    role = get_user_role(request.user, organization)
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -671,6 +740,7 @@ def item_import(request, organization_id):
                 'form': ExcelImportForm(),
                 'preview_rows': preview_rows,
                 'errors': errors,
+                'role': role,
                 'can_confirm': can_confirm,
             })
 

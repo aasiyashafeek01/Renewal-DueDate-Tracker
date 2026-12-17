@@ -1,71 +1,117 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Notification Queue - {{ organization.name }}</title>
-</head>
-<body>
-    <h1>Notification Queue - {{ organization.name }}</h1>
 
-    <p>
-        <a href="{% url 'notifications:notification_settings' organization.id %}">Back to Notification Settings</a> |
-        <a href="{% url 'notifications:notification_logs' organization.id %}">Delivery Logs</a>
-    </p>
+{% extends 'base.html' %}
 
-    <form method="get">
-        <select name="status">
-            <option value="">All statuses</option>
-            {% for value, label in status_choices %}
-                <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>
-                    {{ label }}
-                </option>
-            {% endfor %}
-        </select>
+{% block title %}Notification Queue | Renewal & DueDate Tracker{% endblock %}
 
-        <select name="type">
-            <option value="">All types</option>
-            {% for value, label in type_choices %}
-                <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>
-                    {{ label }}
-                </option>
-            {% endfor %}
-        </select>
+{% block content %}
+<div class="notification-page">
 
-        <button type="submit">Filter</button>
-        <a href="{% url 'notifications:notification_queue' organization.id %}">Clear</a>
-    </form>
+    <div class="notification-heading">
+        <div>
+            <h1>Notification Queue</h1>
+            <p>{{ organization.name }}</p>
+        </div>
 
-    <hr>
+        <div class="notification-heading-actions">
+            <a href="{% url 'notifications:notification_settings' organization.id %}"
+               class="secondary-action">Notification Settings</a>
+            <a href="{% url 'notifications:notification_logs' organization.id %}"
+               class="secondary-action">Delivery Logs</a>
+        </div>
+    </div>
 
-    <table border="1" cellpadding="8">
-        <thead>
-            <tr>
-                <th>Recipient</th>
-                <th>Type</th>
-                <th>Status</th>
-                <th>Scheduled At</th>
-                <th>Attempts</th>
-                <th>Renewal Item</th>
-                <th>Sent At</th>
-                <th>Error</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for entry in entries %}
-                <tr>
-                    <td>{{ entry.recipient_email }}</td>
-                    <td>{{ entry.get_notification_type_display }}</td>
-                    <td>{{ entry.get_status_display }}</td>
-                    <td>{{ entry.scheduled_at }}</td>
-                    <td>{{ entry.attempts }} / {{ entry.max_attempts }}</td>
-                    <td>{{ entry.renewal_item.item_name|default:"-" }}</td>
-                    <td>{{ entry.sent_at|default:"-" }}</td>
-                    <td>{{ entry.error_message|default:"-" }}</td>
-                </tr>
-            {% empty %}
-                <tr><td colspan="8">No queued notifications found.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</body>
-</html>
+    <section class="notification-panel">
+        <div class="notification-section-heading">
+            <div>
+                <h2>Filter Notifications</h2>
+                <p>Filter queued notifications by status and type.</p>
+            </div>
+        </div>
+
+        <form method="get" class="notification-filter-form">
+
+            <div class="filter-field">
+                <label for="queue-status">Status</label>
+                <select name="status" id="queue-status">
+                    <option value="">All statuses</option>
+                    {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="filter-field">
+                <label for="queue-type">Notification Type</label>
+                <select name="type" id="queue-type">
+                    <option value="">All types</option>
+                    {% for value, label in type_choices %}
+                        <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="notification-filter-actions">
+                <button type="submit" class="primary-action">Apply Filter</button>
+                <a href="{% url 'notifications:notification_queue' organization.id %}"
+                   class="secondary-action">Clear</a>
+            </div>
+        </form>
+    </section>
+
+    <section class="notification-panel">
+        <div class="notification-section-heading">
+            <div>
+                <h2>Notification Records</h2>
+                <p>Scheduled and processed notifications.</p>
+            </div>
+        </div>
+
+        <div class="notification-table-wrapper">
+            <table class="notification-table">
+                <thead>
+                    <tr>
+                        <th>Recipient</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Scheduled At</th>
+                        <th>Attempts</th>
+                        <th>Renewal Item</th>
+                        <th>Sent At</th>
+                        <th>Error</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for entry in entries %}
+                        <tr>
+                            <td>{{ entry.recipient_email }}</td>
+                            <td>{{ entry.get_notification_type_display }}</td>
+                            <td>
+                                <span class="notification-status notification-log-status">
+                                    {{ entry.get_status_display }}
+                                </span>
+                            </td>
+                            <td>{{ entry.scheduled_at }}</td>
+                            <td>{{ entry.attempts }} / {{ entry.max_attempts }}</td>
+                            <td>{{ entry.renewal_item.item_name|default:"-" }}</td>
+                            <td>{{ entry.sent_at|default:"-" }}</td>
+                            <td>{{ entry.error_message|default:"-" }}</td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="8" class="notification-empty">
+                                No queued notifications found.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+</div>
+{% endblock %}

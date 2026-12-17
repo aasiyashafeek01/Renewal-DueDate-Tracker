@@ -25,7 +25,7 @@ from .forms import (
 )
 
 from .models import User
-from organizations.models import OrganizationMembership
+from organizations.models import Organization, OrganizationMembership
 
 
 class CustomLoginView(LoginView):
@@ -57,6 +57,30 @@ class CustomPasswordChangeView(PasswordChangeView):
 class CustomLogoutView(LogoutView):
     next_page = reverse_lazy('accounts:login')
 
+
+def get_user_navigation_context(user):
+    if user.is_application_superuser:
+        organization = Organization.objects.filter(
+            is_active=True
+        ).order_by('name').first()
+        role = 'Super User'
+    else:
+        membership = OrganizationMembership.objects.filter(
+            user=user,
+            role='company_admin',
+            is_active=True,
+            organization__is_active=True,
+        ).select_related('organization').order_by(
+            'organization__name'
+        ).first()
+
+        organization = membership.organization if membership else None
+        role = membership.get_role_display() if membership else None
+
+    return {
+        'organization': organization,
+        'role': role,
+    }
 
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -152,7 +176,10 @@ def user_create(request):
     return render(
         request,
         'accounts/user_create.html',
-        {'form': form},
+        {
+            'form': form,
+            **get_user_navigation_context(actor),
+        },
     )
 
 
@@ -221,5 +248,6 @@ def user_add_membership(request):
             'lookup_form': lookup_form,
             'membership_form': membership_form,
             'matched_user': matched_user,
+            **get_user_navigation_context(actor),
         },
     )

@@ -1,70 +1,99 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Organizations</title>
-</head>
-<body>
 
-    <h1>Organizations</h1>
+{% extends "base.html" %}
 
-    <a href="{% url 'organizations:organization_create' %}">
-        Create New Organization
-    </a>
+{% block title %}Organizations{% endblock %}
 
-    {% if organizations %}
-        <table border="1" cellpadding="10">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Code</th>
-                    <th>Time Zone</th>
-                    <th>Status</th>
-                    <th>Created At</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
+{% block content %}
+<div class="organizations-page">
 
-            <tbody>
-                {% for organization in organizations %}
-                    <tr>
-                        <td>{{ organization.name }}</td>
-                        <td>{{ organization.code }}</td>
-                        <td>{{ organization.timezone_name }}</td>
-                        <td>
-                            {% if organization.is_active %}
-                                Active
-                            {% else %}
-                                Inactive
-                            {% endif %}
-                        </td>
-                        <td>{{ organization.created_at }}</td>
-                        <td>
-                            <a href="{% url 'organizations:organization_update' organization.pk %}">
-                                Edit
-                            </a>
+    <div class="organizations-heading">
+        <div>
+            <a href="{% url 'dashboard:home' %}" class="back-link">
+                ← Back to Home
+            </a>
 
-                            <form method="POST"
-                                  action="{% url 'organizations:organization_toggle_status' organization.pk %}"
-                                  style="display: inline;">
-                                {% csrf_token %}
+            <h1>Organizations</h1>
+            <p>Manage companies registered in Renewal & DueDate Tracker.</p>
+        </div>
 
-                                <button type="submit">
+        <a href="{% url 'organizations:organization_create' %}"
+           class="primary-action">
+            + Create Organization
+        </a>
+    </div>
+
+    <section class="organizations-table-panel">
+        <div class="organizations-table-heading">
+            <h2>All Organizations</h2>
+            <span>{{ organizations|length }} organizations</span>
+        </div>
+
+        {% if organizations %}
+            <div class="table-scroll">
+                <table class="organizations-table">
+                    <thead>
+                        <tr>
+                            <th>Organization</th>
+                            <th>Code</th>
+                            <th>Time Zone</th>
+                            <th>Status</th>
+                            <th>Created At</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for organization in organizations %}
+                            <tr>
+                                <td class="organization-name-cell">
+                                    {{ organization.name }}
+                                </td>
+                                <td>{{ organization.code }}</td>
+                                <td>{{ organization.timezone_name }}</td>
+                                <td>
                                     {% if organization.is_active %}
-                                        Deactivate
+                                        <span class="organization-status organization-active">
+                                            Active
+                                        </span>
                                     {% else %}
-                                        Activate
+                                        <span class="organization-status organization-inactive">
+                                            Inactive
+                                        </span>
                                     {% endif %}
-                                </button>
-                            </form>
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    {% else %}
-        <p>No organizations have been created yet.</p>
-    {% endif %}
+                                </td>
+                                <td>{{ organization.created_at|date:"d M Y" }}</td>
+                                <td>
+                                    <div class="organization-actions">
+                                        <a href="{% url 'organizations:organization_update' organization.pk %}">
+                                            Edit
+                                        </a>
 
-</body>
-</html>
+                                        <form method="post"
+                                              action="{% url 'organizations:organization_toggle_status' organization.pk %}">
+                                            {% csrf_token %}
+                                            <button type="submit"
+                                                    class="{% if organization.is_active %}organization-deactivate{% else %}organization-activate{% endif %}">
+                                                {% if organization.is_active %}
+                                                    Deactivate
+                                                {% else %}
+                                                    Activate
+                                                {% endif %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="organization-empty-state">
+                <h3>No organizations yet</h3>
+                <p>Create your first organization to get started.</p>
+            </div>
+        {% endif %}
+    </section>
+
+</div>
+{% endblock %}

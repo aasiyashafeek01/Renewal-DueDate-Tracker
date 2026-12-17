@@ -4,49 +4,56 @@
 {% block title %}Reports{% endblock %}
 
 {% block content %}
-<div class="container">
-    <h2>Reports</h2>
-    <p>Reports for {{ organization.name }}</p>
+<div class="reports-page">
 
-    <hr>
+    <div class="reports-page-heading">
+        <div>
+            <h1>Reports</h1>
+            <p>View and download reports for {{ organization.name }}.</p>
+        </div>
+    </div>
 
-    <section>
-        <h3>Renewal Due Report</h3>
-        <p>
-            View and print renewals due across all categories or
-            a selected category. Choose the number of days before expiry.
-        </p>
-        <a href="{% url 'reports:upcoming' organization.id %}">
-            View Renewal Due Report
-        </a>
-    </section>
+    <div class="report-cards">
 
-    <hr>
+        <section class="report-card">
+            <div class="report-card-icon"></div>
+            <h2>Renewal Due Report</h2>
+            <p>
+                View upcoming renewals across all categories or select
+                a specific category and due-date range.
+            </p>
+            <a class="report-action"
+               href="{% url 'reports:upcoming' organization.id %}">
+                View Report →
+            </a>
+        </section>
 
-    <section>
-        <h3>Finance Report</h3>
-        <p>
-            View renewals due next month, approximate renewal costs,
-            category-wise totals and grand totals by currency.
-        </p>
-        <a href="{% url 'reports:financial' organization.id %}">
-            View Finance Report
-        </a>
-    </section>
+        <section class="report-card">
+            <div class="report-card-icon"></div>
+            <h2>Finance Report</h2>
+            <p>
+                Review upcoming renewal costs, category-wise totals
+                and grand totals grouped by currency.
+            </p>
+            <a class="report-action"
+               href="{% url 'reports:financial' organization.id %}">
+                View Report →
+            </a>
+        </section>
 
-    <hr>
+        <section class="report-card">
+            <div class="report-card-icon"></div>
+            <h2>HR Document Expiry</h2>
+            <p>
+                Track upcoming employee document expirations by
+                category and date range.
+            </p>
+            <a class="report-action"
+               href="{% url 'reports:hr_expiry' organization.id %}">
+                View Report →
+            </a>
+        </section>
 
-    <section>
-        <h3>HR Document Expiry Report</h3>
-        <p>
-            View upcoming employee document expirations across
-            selected categories and date ranges. Renewal costs
-            are excluded from this report.
-        </p>
-        <a href="{% url 'reports:hr_expiry' organization.id %}">
-            View HR Expiry Report
-        </a>
-    </section>
-
+    </div>
 </div>
 {% endblock %}

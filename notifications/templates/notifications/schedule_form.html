@@ -1,17 +1,81 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Edit Notification Schedule - {{ organization.name }}</title>
-</head>
-<body>
-    <h2>Edit Weekly Digest Schedule - {{ organization.name }}</h2>
 
-    <form method="post">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Save Schedule</button>
-        <a href="{% url 'notifications:notification_settings' organization.id %}">Cancel</a>
-    </form>
-</body>
-</html>
+{% extends 'base.html' %}
+
+{% block title %}Edit Weekly Digest Schedule | Renewal & DueDate Tracker{% endblock %}
+{% block extra_css %}
+<style>
+    .form-field input[type="checkbox"] {
+        width: 16px !important;
+        height: 16px !important;
+        min-height: 16px !important;
+        padding: 0 !important;
+        margin: 3px 0 !important;
+        accent-color: #3157b7;
+        cursor: pointer;
+    }
+</style>
+{% endblock %}
+{% block content %}
+<div class="item-form-page">
+
+    <div class="form-page-heading">
+        <div>
+            <h1>Edit Weekly Digest Schedule</h1>
+            <p>{{ organization.name }}</p>
+        </div>
+    </div>
+
+    <div class="form-panel">
+        <div class="form-panel-heading">
+            <h2>Schedule Configuration</h2>
+            <p>Configure the weekly notification digest for this organization.</p>
+        </div>
+
+        <form method="post">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="form-error-summary">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="form-fields-grid">
+                {% for field in form %}
+                    <div class="form-field">
+                        <label for="{{ field.id_for_label }}">
+                            {{ field.label }}
+                        </label>
+
+                        {{ field }}
+
+                        {% if field.help_text %}
+                            <small class="field-help">
+                                {{ field.help_text }}
+                            </small>
+                        {% endif %}
+
+                        {% if field.errors %}
+                            <div class="field-errors">
+                                {{ field.errors }}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="primary-action">
+                    Save Schedule
+                </button>
+
+                <a href="{% url 'notifications:notification_settings' organization.id %}"
+                   class="secondary-action">
+                    Cancel
+                </a>
+            </div>
+        </form>
+    </div>
+
+</div>
+{% endblock %}

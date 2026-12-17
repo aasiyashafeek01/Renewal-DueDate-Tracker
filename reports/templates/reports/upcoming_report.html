@@ -4,125 +4,122 @@
 {% block title %}{{ report_title|default:"Renewal Due Report" }}{% endblock %}
 
 {% block content %}
-<div class="container">
-    <h2>{{ report_title|default:"Renewal Due Report" }}</h2>
-    <p>Organization: {{ organization.name }}</p>
+<div class="report-page">
 
-    <form method="get">
+    <div class="report-page-heading">
         <div>
-            <label for="category_id">Category:</label>
-            <select name="category_id" id="category_id">
-                <option value="">All Categories</option>
-                {% for category in categories %}
-                    <option value="{{ category.id }}"
-                        {% if selected_category_id == category.id|stringformat:"s" %}
-                            selected
-                        {% endif %}>
-                        {{ category.name }}
-                    </option>
-                {% endfor %}
-            </select>
+            <a class="report-back-link"
+               href="{% url 'reports:home' organization.id %}">
+                ← Back to Reports
+            </a>
+            <h1>{{ report_title|default:"Renewal Due Report" }}</h1>
+            <p>{{ organization.name }}</p>
         </div>
-
-        <div>
-            <label for="days">Due within (days):</label>
-            <input
-                type="number"
-                name="days"
-                id="days"
-                min="1"
-                max="3650"
-                value="{{ days }}"
-                required
-            >
-        </div>
-
-        <button type="submit">Generate Report</button>
-    </form>
-
-    <hr>
-
-    <h3>Report Results</h3>
-    <p>
-        Showing active items due within {{ days }} days.
-    </p>
-
-    <div class="no-print">
-        <a href="{% url export_url_name organization.id %}?days={{ days }}{% if selected_category_id %}&category_id={{ selected_category_id }}{% endif %}">
-            Export CSV
-        </a>
-
-        <button type="button" onclick="window.print()">
-            Print Report
-        </button>
     </div>
 
-    {% if items %}
-        <div style="overflow-x: auto;">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Item Name</th>
-                        <th>Category</th>
-                        <th>Reference Number</th>
-                        <th>Owner</th>
-                        <th>Owner Email</th>
-                        <th>Due Date</th>
-                        {% if show_cost_column %}
-                            <th>Renewal Cost</th>
-                        {% endif %}
-                    </tr>
-                </thead>
+    <section class="report-filter-panel">
+        <h2>Report Filters</h2>
 
-                <tbody>
-                    {% for item in items %}
+        <form method="get" class="report-filter-form">
+
+            <div class="report-filter-field">
+                <label for="category_id">Category</label>
+                <select name="category_id" id="category_id">
+                    <option value="">All Categories</option>
+                    {% for category in categories %}
+                        <option value="{{ category.id }}"
+                            {% if selected_category_id == category.id|stringformat:"s" %}
+                                selected
+                            {% endif %}>
+                            {{ category.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="report-filter-field">
+                <label for="days">Due within (days)</label>
+                <input type="number" name="days" id="days"
+                       min="1" max="3650" value="{{ days }}" required>
+            </div>
+
+            <div class="report-filter-submit">
+                <button type="submit" class="primary-action">
+                    Generate Report
+                </button>
+            </div>
+
+        </form>
+    </section>
+
+    <section class="report-section">
+        <div class="report-section-heading">
+            <div>
+                <h2>Report Results</h2>
+                <p>Showing active items due within {{ days }} days.</p>
+            </div>
+
+            <div class="report-heading-actions no-print">
+                <a class="secondary-action"
+                   href="{% url export_url_name organization.id %}?days={{ days }}{% if selected_category_id %}&category_id={{ selected_category_id }}{% endif %}">
+                    Export CSV
+                </a>
+                <button type="button" class="primary-action"
+                        onclick="window.print()">
+                    Print Report
+                </button>
+            </div>
+        </div>
+
+        {% if items %}
+            <div class="report-table-wrapper">
+                <table class="report-table">
+                    <thead>
                         <tr>
-                            <td>{{ item.item_name }}</td>
-                            <td>{{ item.category.name }}</td>
-                            <td>{{ item.reference_number|default:"-" }}</td>
-                            <td>{{ item.owner_name|default:"-" }}</td>
-                            <td>{{ item.owner_email|default:"-" }}</td>
-                            <td>{{ item.due_date|date:"d M Y" }}</td>
-
+                            <th>Item Name</th>
+                            <th>Category</th>
+                            <th>Reference Number</th>
+                            <th>Owner</th>
+                            <th>Owner Email</th>
+                            <th>Due Date</th>
                             {% if show_cost_column %}
-                                <td>
-                                    {% if item.renewal_cost %}
-                                        {{ item.renewal_cost }} {{ item.currency }}
-                                    {% else %}
-                                        -
-                                    {% endif %}
-                                </td>
+                                <th>Renewal Cost</th>
                             {% endif %}
                         </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    {% else %}
-        <p>No upcoming renewals found for the selected filters.</p>
-    {% endif %}
+                    </thead>
+
+                    <tbody>
+                        {% for item in items %}
+                            <tr>
+                                <td class="report-item-name">{{ item.item_name }}</td>
+                                <td>{{ item.category.name }}</td>
+                                <td>{{ item.reference_number|default:"-" }}</td>
+                                <td>{{ item.owner_name|default:"-" }}</td>
+                                <td>{{ item.owner_email|default:"-" }}</td>
+                                <td>{{ item.due_date|date:"d M Y" }}</td>
+
+                                {% if show_cost_column %}
+                                    <td>
+                                        {% if item.renewal_cost != None %}
+                                            {{ item.currency }}
+                                            {{ item.renewal_cost|floatformat:2 }}
+                                        {% else %}
+                                            -
+                                        {% endif %}
+                                    </td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="report-empty-state">
+                <h3>No matching records</h3>
+                <p>No upcoming records were found for the selected filters.</p>
+            </div>
+        {% endif %}
+    </section>
+
 </div>
-
-<style>
-    @media print {
-        .no-print, nav, header, footer {
-            display: none !important;
-        }
-
-        body {
-            font-size: 12px;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        th, td {
-            border: 1px solid black;
-            padding: 6px;
-            text-align: left;
-        }
-    }
-</style>
 {% endblock %}

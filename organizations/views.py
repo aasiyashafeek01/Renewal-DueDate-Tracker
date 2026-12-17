@@ -30,7 +30,10 @@ def organization_create(request):
     return render(
         request,
         'organizations/organization_form.html',
-        {'form': form}
+        {
+            'form': form,
+            'role': 'Super User',
+        }
     )
 
 
@@ -59,6 +62,7 @@ def organization_update(request, pk):
         {
             'form': form,
             'organization': organization,
+            'role': 'Super User',
         }
     )
 
@@ -70,7 +74,10 @@ def organization_list(request):
     return render(
         request,
         'organizations/organization_list.html',
-        {'organizations': organizations}
+        {
+            'organizations': organizations,
+            'role': 'Super User',
+        }
     )
 
 
