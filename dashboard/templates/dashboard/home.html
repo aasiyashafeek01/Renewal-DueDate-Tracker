@@ -1,0 +1,51 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Dashboard | Renewal & DueDate Tracker{% endblock %}
+
+{% block content %}
+
+<div class="dashboard-heading">
+    <h1>Welcome back, {{ request.user.first_name|default:request.user.username }}!</h1>
+    <p>Manage your renewal records and important due dates.</p>
+</div>
+
+<div class="section-heading">
+    <h2>Your Organizations</h2>
+
+    {% if request.user.is_application_superuser %}
+        <a href="{% url 'organizations:organization_list' %}"
+           class="primary-link">
+            Organizations →
+        </a>
+    {% endif %}
+</div>
+
+{% if companies %}
+    <div class="organization-list">
+        {% for company in companies %}
+            <div class="organization-row">
+                <div class="organization-details">
+                    <div class="company-icon">
+                        {{ company.organization.name|first|upper }}
+                    </div>
+                    <div>
+                        <h3>{{ company.organization.name }}</h3>
+                        <span class="role-badge">{{ company.role }}</span>
+                    </div>
+                </div>
+                <a href="{% url 'dashboard:organization' company.organization.id %}"
+                   class="primary-link">
+                    Open <span>→</span>
+                </a>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="empty-state">
+        <h3>No organizations available</h3>
+        <p>You currently don't have access to any active organization.</p>
+    </div>
+{% endif %}
+
+{% endblock %}

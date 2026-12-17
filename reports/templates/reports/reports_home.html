@@ -1,0 +1,59 @@
+
+{% extends "base.html" %}
+
+{% block title %}Reports{% endblock %}
+
+{% block content %}
+<div class="reports-page">
+
+    <div class="reports-page-heading">
+        <div>
+            <h1>Reports</h1>
+            <p>View and download reports for {{ organization.name }}.</p>
+        </div>
+    </div>
+
+    <div class="report-cards">
+
+        <section class="report-card">
+            <div class="report-card-icon"></div>
+            <h2>Renewal Due Report</h2>
+            <p>
+                View upcoming renewals across all categories or select
+                a specific category and due-date range.
+            </p>
+            <a class="report-action"
+               href="{% url 'reports:upcoming' organization.id %}">
+                View Report →
+            </a>
+        </section>
+
+        <section class="report-card">
+            <div class="report-card-icon"></div>
+            <h2>Finance Report</h2>
+            <p>
+                Review upcoming renewal costs, category-wise totals
+                and grand totals grouped by currency.
+            </p>
+            <a class="report-action"
+               href="{% url 'reports:financial' organization.id %}">
+                View Report →
+            </a>
+        </section>
+
+        <section class="report-card">
+            <div class="report-card-icon"></div>
+            <h2>HR Document Expiry</h2>
+            <p>
+                Track upcoming employee document expirations by
+                category and date range.
+            </p>
+            <a class="report-action"
+               href="{% url 'reports:hr_expiry' organization.id %}">
+                View Report →
+            </a>
+        </section>
+
+    </div>
+</div>
+{% endblock %}

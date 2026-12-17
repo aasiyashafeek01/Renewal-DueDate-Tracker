@@ -1,0 +1,269 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Notification Settings | {{ organization.name }}{% endblock %}
+
+{% block content %}
+<div class="notification-page">
+
+    <div class="notification-heading">
+        <div>
+            <h1>Notification Settings</h1>
+            <p>{{ organization.name }}</p>
+        </div>
+        <div class="notification-heading-actions">
+            <a href="{% url 'notifications:notification_logs' organization.id %}"
+               class="secondary-action">Delivery Logs</a>
+            <a href="{% url 'notifications:notification_queue' organization.id %}"
+               class="secondary-action">Notification Queue</a>
+        </div>
+    </div>
+
+    {% if active_org_contact_count == 0 %}
+        <div class="notification-warning">
+            <strong>Action required:</strong>
+            This organization has no active organization-level notification contact.
+            Please add one below.
+        </div>
+    {% endif %}
+
+    <!-- Weekly Digest -->
+    <section class="notification-panel">
+        <div class="notification-section-heading">
+            <div>
+                <h2>Weekly Digest Schedule</h2>
+                <p>Configure when the organization receives its weekly digest.</p>
+            </div>
+            <a href="{% url 'notifications:schedule_edit' organization.id %}"
+               class="primary-action">Edit Schedule</a>
+        </div>
+
+        <div class="schedule-grid">
+            <div class="schedule-detail">
+                <span>Status</span>
+                <strong>{{ schedule.is_enabled|yesno:"Enabled,Disabled" }}</strong>
+            </div>
+            <div class="schedule-detail">
+                <span>Day</span>
+                <strong>{{ schedule.get_digest_day_display }}</strong>
+            </div>
+            <div class="schedule-detail">
+                <span>Time</span>
+                <strong>{{ schedule.digest_time }}</strong>
+            </div>
+            <div class="schedule-detail">
+                <span>Look-Ahead Window</span>
+                <strong>{{ schedule.look_ahead_days }} days</strong>
+            </div>
+        </div>
+    </section>
+
+    <!-- Organization Contacts -->
+    <section class="notification-panel">
+        <div class="notification-section-heading">
+            <div>
+                <h2>Organization-Level Contacts</h2>
+                <p>Mandatory contacts who receive organization-wide alerts.</p>
+            </div>
+            <a href="{% url 'notifications:org_contact_create' organization.id %}"
+               class="primary-action">+ Add Contact</a>
+        </div>
+
+        <div class="notification-table-wrapper">
+            <table class="notification-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Frequency</th>
+                        <th>Grouping</th>
+                        <th>Alerts</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for contact in org_contacts %}
+                        <tr>
+                            <td><strong>{{ contact.name }}</strong></td>
+                            <td>{{ contact.email }}</td>
+                            <td>{{ contact.preference.get_frequency_display }}</td>
+                            <td>{{ contact.preference.get_grouping_display }}</td>
+                            <td>{{ contact.preference.is_enabled|yesno:"Enabled,Disabled" }}</td>
+                            <td>
+                                <span class="notification-status {% if contact.is_active %}notification-active{% else %}notification-inactive{% endif %}">
+                                    {{ contact.is_active|yesno:"Active,Inactive" }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="notification-actions">
+                                    <a href="{% url 'notifications:contact_edit' organization.id contact.pk %}"
+                                       class="table-action">Edit</a>
+
+                                    <form method="post"
+                                          action="{% url 'notifications:contact_toggle_status' organization.id contact.pk %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="table-action">
+                                            {{ contact.is_active|yesno:"Deactivate,Activate" }}
+                                        </button>
+                                    </form>
+
+                                    <form method="post"
+                                          action="{% url 'notifications:contact_delete' organization.id contact.pk %}"
+                                          onsubmit="return confirm('Delete this contact?');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="table-action delete-action">
+                                            Delete
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="7" class="notification-empty">
+                                No organization-level contacts configured.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Category Contacts -->
+    <section class="notification-panel">
+        <div class="notification-section-heading">
+            <div>
+                <h2>Category-Level Contacts</h2>
+                <p>Optional contacts who receive alerts for specific categories.</p>
+            </div>
+            <a href="{% url 'notifications:category_contact_create' organization.id %}"
+               class="primary-action">+ Add Contact</a>
+        </div>
+
+        <div class="notification-table-wrapper">
+            <table class="notification-table">
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Frequency</th>
+                        <th>Grouping</th>
+                        <th>Alerts</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for contact in category_contacts %}
+                        <tr>
+                            <td><strong>{{ contact.category.name }}</strong></td>
+                            <td>{{ contact.name }}</td>
+                            <td>{{ contact.email }}</td>
+                            <td>{{ contact.preference.get_frequency_display }}</td>
+                            <td>{{ contact.preference.get_grouping_display }}</td>
+                            <td>{{ contact.preference.is_enabled|yesno:"Enabled,Disabled" }}</td>
+                            <td>
+                                <span class="notification-status {% if contact.is_active %}notification-active{% else %}notification-inactive{% endif %}">
+                                    {{ contact.is_active|yesno:"Active,Inactive" }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="notification-actions">
+                                    <a href="{% url 'notifications:contact_edit' organization.id contact.pk %}"
+                                       class="table-action">Edit</a>
+
+                                    <form method="post"
+                                          action="{% url 'notifications:contact_toggle_status' organization.id contact.pk %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="table-action">
+                                            {{ contact.is_active|yesno:"Deactivate,Activate" }}
+                                        </button>
+                                    </form>
+
+                                    <form method="post"
+                                          action="{% url 'notifications:contact_delete' organization.id contact.pk %}"
+                                          onsubmit="return confirm('Delete this contact?');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="table-action delete-action">
+                                            Delete
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="8" class="notification-empty">
+                                No category-level contacts configured.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Item Contacts -->
+    <section class="notification-panel">
+        <div class="notification-section-heading">
+            <div>
+                <h2>Item-Level Contacts</h2>
+                <p>Contacts synchronized automatically from renewal item owners.</p>
+            </div>
+        </div>
+
+        <div class="notification-table-wrapper">
+            <table class="notification-table">
+                <thead>
+                    <tr>
+                        <th>Renewal Item</th>
+                        <th>Owner Name</th>
+                        <th>Email</th>
+                        <th>Frequency</th>
+                        <th>Grouping</th>
+                        <th>Alerts</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for contact in item_contacts %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'tracker:item_detail' organization.id contact.renewal_item_id %}"
+                                   class="notification-item-link">
+                                    {{ contact.renewal_item.item_name }}
+                                </a>
+                            </td>
+                            <td>{{ contact.name|default:"-" }}</td>
+                            <td>{{ contact.email }}</td>
+                            <td>{{ contact.preference.get_frequency_display }}</td>
+                            <td>{{ contact.preference.get_grouping_display }}</td>
+                            <td>{{ contact.preference.is_enabled|yesno:"Enabled,Disabled" }}</td>
+                            <td>
+                                <span class="notification-status {% if contact.is_active %}notification-active{% else %}notification-inactive{% endif %}">
+                                    {{ contact.is_active|yesno:"Active,Inactive" }}
+                                </span>
+                            </td>
+                            <td>
+                                <a href="{% url 'notifications:contact_edit' organization.id contact.pk %}"
+                                   class="table-action">Preferences</a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="8" class="notification-empty">
+                                No item-level contacts synchronized yet.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+</div>
+{% endblock %}

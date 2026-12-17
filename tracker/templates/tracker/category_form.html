@@ -1,0 +1,75 @@
+
+{% extends 'base.html' %}
+{% block title %}{{ title }} | Categories{% endblock %}
+
+{% block extra_css %}
+<style>
+    .form-field input[type="checkbox"] {
+        width: 16px !important;
+        height: 16px !important;
+        min-height: 16px !important;
+        padding: 0 !important;
+        margin: 3px 0 !important;
+        accent-color: #3157b7;
+        cursor: pointer;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="item-form-page">
+
+    <div class="form-page-heading">
+        <a href="{% url 'tracker:category_list' organization.id %}" class="back-link">
+            ← Back to Categories
+        </a>
+        <h1>{{ title }}</h1>
+        <p>{{ organization.name }}</p>
+    </div>
+
+    <div class="form-panel">
+        <div class="form-panel-heading">
+            <h2>Category Information</h2>
+            <p>Enter the category details below.</p>
+        </div>
+
+        <form method="post" class="renewal-item-form">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="form-error-summary">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="form-fields-grid">
+                {% for field in form %}
+                    <div class="form-field">
+                        {{ field.label_tag }}
+                        {{ field }}
+
+                        {% if field.help_text %}
+                            <small class="field-help">{{ field.help_text }}</small>
+                        {% endif %}
+
+                        {% if field.errors %}
+                            <div class="field-errors">
+                                {% for error in field.errors %}
+                                    <span>{{ error }}</span>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="primary-action">Save Category</button>
+                <a href="{% url 'tracker:category_list' organization.id %}"
+                   class="secondary-action">Cancel</a>
+            </div>
+        </form>
+    </div>
+
+</div>
+{% endblock %}

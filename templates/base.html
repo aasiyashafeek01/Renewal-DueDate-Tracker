@@ -1,0 +1,98 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Renewal & DueDate Tracker{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+    <header class="main-header">
+        <div class="header-inner">
+            <a href="{% url 'dashboard:home' %}" class="brand">
+                <span class="brand-icon">R</span>
+                <span>Renewal <span class="brand-light">& DueDate Tracker</span></span>
+            </a>
+
+            {% if request.user.is_authenticated %}
+                <div class="user-panel">
+                    <div class="user-info">
+                        <span class="user-avatar">
+                            {{ request.user|stringformat:"s"|first|upper }}
+                        </span>
+                        <span>{{ request.user }}</span>
+                    </div>
+
+                    <form method="post" action="{% url 'accounts:logout' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="logout-button">Logout</button>
+                    </form>
+                </div>
+            {% endif %}
+        </div>
+
+        {% if request.user.is_authenticated %}
+            <nav class="main-nav">
+                <div class="nav-inner">
+                    <div class="nav-links">
+
+                        {% if request.resolver_match.view_name != 'dashboard:home' %}
+                            <a href="{% url 'dashboard:home' %}"
+                               class="home-link"
+                               title="Main Dashboard">
+                                Home
+                            </a>
+                        {% endif %}
+
+                        {% if request.user.is_application_superuser and not organization %}
+                            <a href="{% url 'tracker:audit_log_all' %}">Audit Logs</a>
+                        {% endif %}
+
+                        {% if organization %}
+                            {% if role == 'Company Admin' or role == 'Super User' %}
+                                <a href="{% url 'accounts:user_create' %}">Create User</a>
+                            {% endif %}
+
+                            <a href="{% url 'tracker:category_list' organization.id %}">Categories</a>
+                            <a href="{% url 'tracker:item_list' organization.id %}">Items</a>
+                            <a href="{% url 'reports:home' organization.id %}">Reports</a>
+
+                            {% if role == 'Company Admin' or role == 'Super User' %}
+                                <a href="{% url 'tracker:audit_log_list' organization.id %}">Audit Logs</a>
+                            {% endif %}
+                        {% endif %}
+
+                    </div>
+                </div>
+            </nav>
+        {% endif %}
+    </header>
+
+    <main class="page-container">
+
+        {% if messages %}
+            <div class="messages-container">
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+
+    </main>
+
+    <footer class="main-footer">
+        Renewal & DueDate Tracker
+    </footer>
+
+    {% block extra_js %}{% endblock %}
+
+</body>
+</html>

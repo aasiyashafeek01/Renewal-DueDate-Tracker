@@ -1,0 +1,96 @@
+
+{% extends 'base.html' %}
+{% block title %}Categories | {{ organization.name }}{% endblock %}
+
+{% block content %}
+<div class="categories-page">
+
+    <div class="categories-heading">
+        <div>
+            <h1>Categories</h1>
+            <p>Manage renewal categories for {{ organization.name }}.</p>
+        </div>
+
+        {% if can_manage %}
+            <a href="{% url 'tracker:category_create' organization.id %}"
+               class="primary-action">+ Add Category</a>
+        {% endif %}
+    </div>
+
+    {% if can_manage %}
+        <div class="category-toolbar">
+            <a href="{% url 'notifications:notification_settings' organization.id %}">
+                Notification Settings →
+            </a>
+        </div>
+    {% endif %}
+
+    <div class="categories-table-panel">
+        <div class="categories-table-heading">
+            <h2>All Categories</h2>
+            <span>{{ categories|length }} categories</span>
+        </div>
+
+        <div class="table-scroll">
+            <table class="categories-table">
+                <thead>
+                    <tr>
+                        <th>Category Name</th>
+                        <th>Description</th>
+                        <th>Default Alert Days</th>
+                        <th>Status</th>
+                        {% if can_manage %}<th>Actions</th>{% endif %}
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for category in categories %}
+                        <tr>
+                            <td class="category-name-cell">{{ category.name }}</td>
+                            <td>{{ category.description|default:"-" }}</td>
+                            <td>{{ category.default_alert_days }} days</td>
+                            <td>
+                                {% if category.is_active %}
+                                    <span class="category-status category-active">Active</span>
+                                {% else %}
+                                    <span class="category-status category-inactive">Inactive</span>
+                                {% endif %}
+                            </td>
+
+                            {% if can_manage %}
+                                <td>
+                                    <div class="category-actions">
+                                        <a href="{% url 'tracker:category_edit' organization.id category.id %}">
+                                            Edit
+                                        </a>
+
+                                        <form method="post"
+                                              action="{% url 'tracker:category_toggle_status' organization.id category.id %}"
+                                              onsubmit="return confirm('Change this category status?');">
+                                            {% csrf_token %}
+                                            <button type="submit"
+                                                    class="{% if category.is_active %}category-deactivate{% else %}category-activate{% endif %}">
+                                                {% if category.is_active %}Deactivate{% else %}Activate{% endif %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="{% if can_manage %}5{% else %}4{% endif %}">
+                                <div class="category-empty-state">
+                                    <h3>No categories found</h3>
+                                    <p>There are no categories available for this organization yet.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

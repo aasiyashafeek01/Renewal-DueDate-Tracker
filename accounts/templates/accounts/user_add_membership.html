@@ -1,0 +1,90 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Add Existing User | Renewal & DueDate Tracker{% endblock %}
+
+{% block content %}
+<div class="item-form-page">
+
+    <div class="form-page-heading">
+        <div>
+            <h1>Add Existing User</h1>
+            <p>Give an existing account access to an organization.</p>
+        </div>
+    </div>
+
+    <div class="form-panel">
+        <div class="form-panel-heading">
+        </div>
+
+        <form method="post">
+            {% csrf_token %}
+
+            {{ lookup_form.as_p }}
+
+            <div class="form-actions">
+                <button type="submit"
+                        name="action"
+                        value="lookup"
+                        class="primary-action">
+                    Find User
+                </button>
+            </div>
+        </form>
+    </div>
+
+    {% if matched_user %}
+        <div class="form-panel">
+            <div class="form-panel-heading">
+                <h2>Confirm User Details</h2>
+            </div>
+
+            <div class="detail-grid">
+                <div class="detail-field">
+                    <span>Name</span>
+                    <strong>
+                        {{ matched_user.get_full_name|default:matched_user.username }}
+                    </strong>
+                </div>
+
+                <div class="detail-field">
+                    <span>User ID</span>
+                    <strong>{{ matched_user.user_id|default:"—" }}</strong>
+                </div>
+
+                <div class="detail-field">
+                    <span>Email</span>
+                    <strong>{{ matched_user.email|default:"—" }}</strong>
+                </div>
+
+                <div class="detail-field">
+                    <span>Mobile</span>
+                    <strong>{{ matched_user.mobile_number|default:"—" }}</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-panel">
+            <div class="form-panel-heading">
+                <h2>Grant Organization Access</h2>
+            </div>
+
+            <form method="post">
+                {% csrf_token %}
+
+                {{ membership_form.as_p }}
+
+                <div class="form-actions">
+                    <button type="submit"
+                            name="action"
+                            value="add"
+                            class="primary-action">
+                        Grant Access
+                    </button>
+                </div>
+            </form>
+        </div>
+    {% endif %}
+
+</div>
+{% endblock %}

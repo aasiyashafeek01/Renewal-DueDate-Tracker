@@ -1,0 +1,133 @@
+
+{% extends "base.html" %}
+{% block title %}Import Renewal Items | {{ organization.name }}{% endblock %}
+
+{% block content %}
+<div class="import-page">
+
+    <div class="import-heading">
+        <a href="{% url 'tracker:item_list' organization.id %}" class="back-link">
+            ← Back to Items
+        </a>
+        <h1>Import Renewal Items</h1>
+        <p>Import existing renewal records into {{ organization.name }}.</p>
+    </div>
+
+    <div class="import-info-panel">
+        <div class="import-info-icon">📄</div>
+        <div>
+            <h3>Import from Excel</h3>
+            <p>Upload an Excel workbook (.xlsx) containing your existing renewal items.</p>
+            <p>Required columns: <strong>item_name, category, due_date</strong></p>
+        </div>
+    </div>
+
+    {% if errors %}
+        <div class="import-error-panel">
+            <h2>Validation Errors</h2>
+            <p>Please correct all errors and upload the file again. No items will be imported until the entire file is valid.</p>
+
+            {% for error in errors %}
+                {% if error.messages %}
+                    <div class="import-error-entry">
+                        <strong>Row {{ error.row }}:</strong>
+                        <ul>
+                            {% for message in error.messages %}
+                                <li>{{ message }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% else %}
+                    <p>{{ error }}</p>
+                {% endif %}
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if preview_rows %}
+        <div class="import-preview-panel">
+            <div class="import-preview-heading">
+                <div>
+                    <h2>Import Preview</h2>
+                    <p>Review the records before confirming the import.</p>
+                </div>
+                <span class="preview-count">{{ preview_rows|length }} valid items</span>
+            </div>
+
+            <div class="table-scroll">
+                <table class="import-table">
+                    <thead>
+                        <tr>
+                            <th>Item Name</th>
+                            <th>Category</th>
+                            <th>Due Date</th>
+                            <th>Owner</th>
+                            <th>Cost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in preview_rows %}
+                            <tr>
+                                <td class="item-name-cell">{{ item.item_name }}</td>
+                                <td>{{ item.category_name }}</td>
+                                <td>{{ item.due_date }}</td>
+                                <td>{{ item.owner_name|default:"-" }}</td>
+                                <td>{{ item.renewal_cost|default:"-" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="import-upload-panel">
+        {% if can_confirm %}
+            <h2>Confirm Import</h2>
+            <p>Please confirm only after reviewing all the previewed records.</p>
+
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="confirm">
+                <button type="submit" class="primary-action">
+                    Confirm Import
+                </button>
+            </form>
+        {% else %}
+            <h2>Upload Excel File</h2>
+            <p>Select your completed .xlsx workbook to validate and preview the records.</p>
+
+            <form method="post" enctype="multipart/form-data" class="import-upload-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="preview">
+
+                {% if form.non_field_errors %}
+                    <div class="form-error-summary">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                {% for field in form %}
+                    <div class="form-field">
+                        {{ field.label_tag }}
+                        {{ field }}
+                        {% if field.help_text %}
+                            <small class="field-help">{{ field.help_text }}</small>
+                        {% endif %}
+                        {% if field.errors %}
+                            <div class="field-errors">
+                                {% for error in field.errors %}
+                                    <span>{{ error }}</span>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+
+                <button type="submit" class="primary-action">
+                    Upload and Preview
+                </button>
+            </form>
+        {% endif %}
+    </div>
+
+</div>
+{% endblock %}

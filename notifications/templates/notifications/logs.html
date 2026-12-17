@@ -1,0 +1,102 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Notification Delivery Logs | Renewal & DueDate Tracker{% endblock %}
+
+{% block content %}
+<div class="notification-page">
+
+    <div class="notification-heading">
+        <div>
+            <h1>Notification Delivery Logs</h1>
+            <p>{{ organization.name }}</p>
+        </div>
+
+        <div class="notification-heading-actions">
+            <a href="{% url 'notifications:notification_settings' organization.id %}"
+               class="secondary-action">Notification Settings</a>
+            <a href="{% url 'notifications:notification_queue' organization.id %}"
+               class="secondary-action">Notification Queue</a>
+        </div>
+    </div>
+
+    <section class="notification-panel">
+        <div class="notification-section-heading">
+            <div>
+                <h2>Filter Delivery Logs</h2>
+                <p>View notification delivery records by status.</p>
+            </div>
+        </div>
+
+        <form method="get" class="notification-filter-form">
+            <div class="filter-field">
+                <label for="log-status">Status</label>
+                <select name="status" id="log-status">
+                    <option value="">All statuses</option>
+                    {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="notification-filter-actions">
+                <button type="submit" class="primary-action">Apply Filter</button>
+                <a href="{% url 'notifications:notification_logs' organization.id %}"
+                   class="secondary-action">Clear</a>
+            </div>
+        </form>
+    </section>
+
+    <section class="notification-panel">
+        <div class="notification-section-heading">
+            <div>
+                <h2>Delivery History</h2>
+                <p>Recorded notification delivery attempts.</p>
+            </div>
+        </div>
+
+        <div class="notification-table-wrapper">
+            <table class="notification-table">
+                <thead>
+                    <tr>
+                        <th>Recipient</th>
+                        <th>Type</th>
+                        <th>Subject</th>
+                        <th>Status</th>
+                        <th>Attempt</th>
+                        <th>Sent At</th>
+                        <th>Error</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for log in logs %}
+                        <tr>
+                            <td>{{ log.recipient_email }}</td>
+                            <td>{{ log.notification_type }}</td>
+                            <td>{{ log.subject }}</td>
+                            <td>
+                                <span class="notification-status notification-log-status">
+                                    {{ log.get_status_display }}
+                                </span>
+                            </td>
+                            <td>{{ log.attempt_number }}</td>
+                            <td>{{ log.sent_at|default:log.created_at }}</td>
+                            <td>{{ log.error_message|default:"-" }}</td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="7" class="notification-empty">
+                                No notification logs recorded yet.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+</div>
+{% endblock %}

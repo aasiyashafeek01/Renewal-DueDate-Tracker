@@ -8,6 +8,7 @@ class DocumentAdmin(admin.ModelAdmin):
     list_display = (
         'original_filename',
         'renewal_item',
+        'file_size',
         'uploaded_by',
         'uploaded_at',
     )
@@ -19,4 +20,4 @@ class DocumentAdmin(admin.ModelAdmin):
 
     list_filter = ('uploaded_at',)
 
-    readonly_fields = ('uploaded_at',)
+    readonly_fields = ('file_size', 'uploaded_at')

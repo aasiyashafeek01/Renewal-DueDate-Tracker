@@ -1,0 +1,148 @@
+
+{% extends 'base.html' %}
+
+{% block title %}{{ organization.name }} | Dashboard{% endblock %}
+
+{% block content %}
+
+<div class="org-dashboard-heading">
+    <div>
+        <h1>{{ organization.name }}</h1>
+        <p>Here's an overview of your organization's renewal activities.</p>
+    </div>
+    <span class="role-badge">{{ role }}</span>
+</div>
+
+<!-- Summary cards -->
+
+<h2 class="dashboard-section-title">Renewal Overview</h2>
+
+<div class="stats-grid">
+
+    <div class="stat-card">
+        <div class="stat-icon active-icon">✓</div>
+        <div>
+            <p>Total Active Items</p>
+            <h2>{{ total_active }}</h2>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon upcoming-icon">◷</div>
+        <div>
+            <p>Upcoming Renewals</p>
+            <h2>{{ upcoming_count }}</h2>
+            <span>Next 30 days</span>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon overdue-icon">⚠️</div>
+        <div>
+            <p>Overdue Items</p>
+            <h2>{{ overdue_count }}</h2>
+            <span>Require attention</span>
+        </div>
+    </div>
+
+</div>
+
+<!-- Upcoming renewals -->
+
+<div class="dashboard-panel">
+    <div class="panel-heading">
+        <div>
+            <h2>Upcoming Renewals</h2>
+            <p>Items approaching their due dates</p>
+        </div>
+        <span class="panel-count">{{ upcoming_items|length }} Items</span>
+    </div>
+
+    {% if upcoming_items %}
+        <div class="dashboard-item-list">
+            {% for item in upcoming_items %}
+                <div class="dashboard-item-row">
+                    <div class="item-info">
+                        <h3>{{ item.item_name }}</h3>
+                        <span>Due date: {{ item.due_date|date:"d M Y" }}</span>
+                    </div>
+                    <a href="{% url 'tracker:item_detail' organization.id item.id %}"
+                       class="view-link">View Details →</a>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="dashboard-empty">
+            No upcoming renewals in the next 30 days.
+        </div>
+    {% endif %}
+</div>
+
+<!-- Overdue items -->
+
+<div class="dashboard-panel">
+    <div class="panel-heading">
+        <div>
+            <h2>Overdue Items</h2>
+            <p>Items that have passed their due dates</p>
+        </div>
+        <span class="panel-count overdue-count">{{ overdue_items|length }} Items</span>
+    </div>
+
+    {% if overdue_items %}
+        <div class="dashboard-item-list">
+            {% for item in overdue_items %}
+                <div class="dashboard-item-row">
+                    <div class="item-info">
+                        <h3>{{ item.item_name }}</h3>
+                        <span>Due date: {{ item.due_date|date:"d M Y" }}</span>
+                    </div>
+                    <a href="{% url 'tracker:item_detail' organization.id item.id %}"
+                       class="view-link">View Details →</a>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="dashboard-empty">
+            No overdue items. You're all caught up!
+        </div>
+    {% endif %}
+</div>
+
+<!-- Recently added -->
+
+<div class="dashboard-panel">
+    <div class="panel-heading">
+        <div>
+            <h2>Recently Added Items</h2>
+            <p>Latest additions to your register</p>
+        </div>
+    </div>
+
+    {% if recent_items %}
+        <div class="dashboard-item-list">
+            {% for item in recent_items %}
+                <div class="dashboard-item-row">
+                    <div class="item-info">
+                        <h3>{{ item.item_name }}</h3>
+                        <span>Added: {{ item.created_at|date:"d M Y" }}</span>
+                    </div>
+                    <a href="{% url 'tracker:item_detail' organization.id item.id %}"
+                       class="view-link">View Details →</a>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="dashboard-empty">
+            No items have been added yet.
+        </div>
+    {% endif %}
+</div>
+
+<div class="dashboard-actions">
+    <a href="{% url 'tracker:item_list' organization.id %}" class="primary-action">
+        View All Items →
+    </a>
+</div>
+
+{% endblock %}

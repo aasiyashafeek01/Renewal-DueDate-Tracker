@@ -1,0 +1,212 @@
+
+{% extends 'base.html' %}
+{% block title %}{{ item.item_name }} | Item Details{% endblock %}
+
+{% block content %}
+<div class="detail-page">
+
+    <div class="detail-heading">
+        <div>
+            <a href="{% url 'tracker:item_list' organization.id %}" class="back-link">← Back to Items</a>
+            <h1>{{ item.item_name }}</h1>
+            <p>{{ organization.name }} · {{ item.category.name }}</p>
+        </div>
+        <span class="status-badge status-{{ item.status|lower }}">
+            {{ item.get_status_display }}
+        </span>
+    </div>
+
+
+
+    <section class="detail-panel">
+        <div class="detail-section-heading">
+            <h2>Item Information</h2>
+        </div>
+
+        <div class="detail-grid">
+            <div class="detail-field">
+                <label>Reference Number</label>
+                <p>{{ item.reference_number|default:"-" }}</p>
+            </div>
+            <div class="detail-field">
+                <label>Category</label>
+                <p>{{ item.category.name }}</p>
+            </div>
+            <div class="detail-field">
+                <label>Issue Date</label>
+                <p>{{ item.issue_date|date:"d M Y"|default:"-" }}</p>
+            </div>
+            <div class="detail-field">
+                <label>Due Date</label>
+                <p>{{ item.due_date|date:"d M Y" }}</p>
+            </div>
+            <div class="detail-field">
+                <label>Issuing Authority</label>
+                <p>{{ item.issuing_authority|default:"-" }}</p>
+            </div>
+            <div class="detail-field">
+                <label>Owner</label>
+                <p>{{ item.owner_name|default:"-" }}</p>
+            </div>
+            <div class="detail-field">
+                <label>Owner Email</label>
+                <p>{{ item.owner_email|default:"-" }}</p>
+            </div>
+            <div class="detail-field">
+                <label>Renewal Cost</label>
+                <p>
+                    {% if item.renewal_cost is not None %}
+                        {{ item.renewal_cost }} {{ item.currency }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </p>
+            </div>
+            <div class="detail-field full-width">
+                <label>Description</label>
+                <p>{{ item.description|default:"-"|linebreaksbr }}</p>
+            </div>
+        </div>
+    </section>
+
+    {% if can_edit %}
+        {% if item.status == 'active' or item.status == 'expired' %}
+            <section class="detail-actions">
+                <a href="{% url 'tracker:item_renew' organization.id item.pk %}"
+                   class="detail-button primary-action">Renew Item</a>
+
+                <form method="post"
+                      action="{% url 'tracker:item_cancel' organization.id item.pk %}"
+                      onsubmit="return confirm('Cancel this item?');">
+                    {% csrf_token %}
+                    <button type="submit" class="detail-button warning-action">
+                        Cancel Item
+                    </button>
+                </form>
+            </section>
+        {% endif %}
+    {% endif %}
+
+    {% if can_edit or can_manage %}
+        <section class="detail-actions">
+            {% if can_edit %}
+                <a href="{% url 'tracker:item_edit' organization.id item.pk %}"
+                   class="detail-button secondary-action">Edit Item</a>
+            {% endif %}
+
+            {% if can_manage %}
+                <form method="post"
+                      action="{% url 'tracker:item_delete' organization.id item.pk %}"
+                      onsubmit="return confirm('Delete this item?');">
+                    {% csrf_token %}
+                    <button type="submit" class="detail-button delete-action">
+                        Delete Item
+                    </button>
+                </form>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    <section class="detail-panel">
+        <div class="detail-section-heading">
+            <h2>Renewal History</h2>
+        </div>
+
+        {% for history in renewal_history %}
+            <div class="history-entry">
+                <div class="history-heading">
+                    <strong>{{ history.get_action_display }}</strong>
+                    <span>{{ history.renewed_at|date:"d M Y, h:i A" }}</span>
+                </div>
+
+                <div class="history-grid">
+                    <p><label>Previous Due Date</label><br>
+                        {{ history.previous_due_date|date:"d M Y"|default:"-" }}</p>
+
+                    {% if history.renewed_to %}
+                        <p><label>Renewed To</label><br>
+                            <a href="{% url 'tracker:item_detail' organization.id history.renewed_to.pk %}">
+                                {{ history.renewed_to.item_name }}
+                            </a>
+                            (Due: {{ history.renewed_to.due_date|date:"d M Y" }})
+                        </p>
+                    {% endif %}
+
+                    {% if history.notes %}
+                        <p class="history-notes"><label>Notes</label><br>
+                            {{ history.notes|linebreaksbr }}</p>
+                    {% endif %}
+                </div>
+            </div>
+        {% empty %}
+            <div class="detail-empty">No renewal history available.</div>
+        {% endfor %}
+
+        {% if next_versions %}
+            <div class="previous-records">
+                <h3>Previous Record Links</h3>
+                {% for version in next_versions %}
+                    <p>
+                        <a href="{% url 'tracker:item_detail' organization.id version.pk %}">
+                            {{ version.item_name }} — Due {{ version.due_date|date:"d M Y" }}
+                        </a>
+                    </p>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="detail-panel">
+        <div class="detail-section-heading">
+            <h2>Attached Documents</h2>
+        </div>
+
+        {% for document in item.documents.all %}
+            <div class="document-row">
+                <div class="document-info">
+                    <strong>{{ document.original_filename }}</strong>
+                    <span>{{ document.file_size|filesizeformat }}</span>
+                </div>
+
+                <div class="document-actions">
+                    <a href="{% url 'documents:document_download' organization.id document.id %}"
+                       class="detail-button secondary-action">Download</a>
+
+                    {% if can_edit %}
+                        <form method="post"
+                              action="{% url 'documents:document_delete' organization.id document.id %}"
+                              onsubmit="return confirm('Delete this document?');">
+                            {% csrf_token %}
+                            <button type="submit" class="detail-button delete-action">
+                                Delete
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        {% empty %}
+            <div class="detail-empty">No documents uploaded yet.</div>
+        {% endfor %}
+
+        {% if can_edit %}
+            <div class="upload-section">
+                <h3>Upload Documents</h3>
+                <form method="post"
+                      enctype="multipart/form-data"
+                      action="{% url 'documents:document_upload' organization.id item.pk %}">
+                    {% csrf_token %}
+                    <input type="file"
+                           name="files"
+                           accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff"
+                           multiple
+                           required>
+                    <button type="submit" class="detail-button primary-action">
+                        Upload Documents
+                    </button>
+                </form>
+            </div>
+        {% endif %}
+    </section>
+
+</div>
+{% endblock %}
