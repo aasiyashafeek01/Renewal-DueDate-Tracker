@@ -36,33 +36,39 @@
         </div>
 
         {% if request.user.is_authenticated %}
-            {% if organization or not request.user.is_application_superuser %}
-                <nav class="main-nav">
-                    <div class="nav-inner">
-                        <div class="nav-links">
+            <nav class="main-nav">
+                <div class="nav-inner">
+                    <div class="nav-links">
 
-                            {% if request.resolver_match.view_name != 'dashboard:home' %}
-                                <a href="{% url 'dashboard:home' %}"
-                                   class="home-link"
-                                   title="Main Dashboard">
-                                    Home
-                                </a>
+                        {% if request.resolver_match.view_name != 'dashboard:home' %}
+                            <a href="{% url 'dashboard:home' %}"
+                               class="home-link"
+                               title="Main Dashboard">
+                                Home
+                            </a>
+                        {% endif %}
+
+                        {% if request.user.is_application_superuser and not organization %}
+                            <a href="{% url 'tracker:audit_log_all' %}">Audit Logs</a>
+                        {% endif %}
+
+                        {% if organization %}
+                            {% if role == 'Company Admin' or role == 'Super User' %}
+                                <a href="{% url 'accounts:user_create' %}">Create User</a>
                             {% endif %}
 
-                            {% if organization %}
-                                {% if role == 'Company Admin' or role == 'Super User' %}
-                                    <a href="{% url 'accounts:user_create' %}">Create User</a>
-                                {% endif %}
+                            <a href="{% url 'tracker:category_list' organization.id %}">Categories</a>
+                            <a href="{% url 'tracker:item_list' organization.id %}">Items</a>
+                            <a href="{% url 'reports:home' organization.id %}">Reports</a>
 
-                                <a href="{% url 'tracker:category_list' organization.id %}">Categories</a>
-                                <a href="{% url 'tracker:item_list' organization.id %}">Items</a>
-                                <a href="{% url 'reports:home' organization.id %}">Reports</a>
+                            {% if role == 'Company Admin' or role == 'Super User' %}
+                                <a href="{% url 'tracker:audit_log_list' organization.id %}">Audit Logs</a>
                             {% endif %}
+                        {% endif %}
 
-                        </div>
                     </div>
-                </nav>
-            {% endif %}
+                </div>
+            </nav>
         {% endif %}
     </header>
 

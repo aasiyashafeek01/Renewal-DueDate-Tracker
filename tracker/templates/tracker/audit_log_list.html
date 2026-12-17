@@ -1,0 +1,167 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="notification-page">
+
+    <div class="notification-heading">
+        <div>
+            <h1>Audit Logs</h1>
+            <p>
+                {% if organization %}
+                    Activity history for {{ organization.name }}.
+                {% else %}
+                    Activity history across all organizations.
+                {% endif %}
+            </p>
+        </div>
+    </div>
+
+    <section class="notification-panel">
+        <div class="notification-section-heading">
+            <div>
+                <h2>Filter Activity</h2>
+                <p>Find records by action, user, date, or keyword.</p>
+            </div>
+        </div>
+
+        <form method="get" class="notification-filter-form">
+
+            {% if is_global_audit_view %}
+                <div class="filter-field">
+                    <label for="organization">Organization</label>
+                    <select name="organization" id="organization">
+                        <option value="">All organizations</option>
+                        {% for org in organizations %}
+                            <option value="{{ org.id }}"
+                                {% if selected_organization == org.id|stringformat:"s" %}selected{% endif %}>
+                                {{ org.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            {% endif %}
+
+            <div class="filter-field">
+                <label for="action">Action</label>
+                <select name="action" id="action">
+                    <option value="">All actions</option>
+                    {% for value, label in action_choices %}
+                        <option value="{{ value }}"
+                            {% if selected_action == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="filter-field">
+                <label for="user">User</label>
+                <input type="text" name="user" id="user"
+                       value="{{ username }}" placeholder="Email or User ID">
+            </div>
+
+            <div class="filter-field">
+                <label for="start_date">From</label>
+                <input type="date" name="start_date" id="start_date"
+                       value="{{ start_date }}">
+            </div>
+
+            <div class="filter-field">
+                <label for="end_date">To</label>
+                <input type="date" name="end_date" id="end_date"
+                       value="{{ end_date }}">
+            </div>
+
+            <div class="filter-field">
+                <label for="q">Search</label>
+                <input type="text" name="q" id="q"
+                       value="{{ search }}" placeholder="Description or record ID">
+            </div>
+
+            <div class="notification-filter-actions">
+                <button type="submit">Apply Filters</button>
+                <a href="{% if is_global_audit_view %}{% url 'tracker:audit_log_all' %}{% else %}{% url 'tracker:audit_log_list' organization.id %}{% endif %}">
+                    Clear
+                </a>
+            </div>
+        </form>
+    </section>
+
+    <section class="notification-panel">
+        <div class="notification-section-heading">
+            <div>
+                <h2>Activity History</h2>
+                <p>{{ logs|length }} record(s) found.</p>
+            </div>
+        </div>
+
+        <div class="notification-table-wrapper">
+            <table class="notification-table">
+                <thead>
+                    <tr>
+                        {% if is_global_audit_view %}
+                            <th>Organization</th>
+                        {% endif %}
+                        <th>Date & Time</th>
+                        <th>User</th>
+                        <th>Action</th>
+                        <th>Record</th>
+                        <th>Description</th>
+                        <th>Changes</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for log in logs %}
+                        <tr>
+                            {% if is_global_audit_view %}
+                                <td>{{ log.organization.name }}</td>
+                            {% endif %}
+
+                            <td>{{ log.created_at|date:"d M Y, h:i A" }}</td>
+
+                            <td>
+                                {% if log.user %}
+                                    {{ log.user.email|default:log.user.user_id|default:log.user.username }}
+                                {% else %}
+                                    Deleted user
+                                {% endif %}
+                            </td>
+
+                            <td>{{ log.get_action_display }}</td>
+                            <td>{{ log.model_name }}<br>{{ log.record_id }}</td>
+                            <td>{{ log.description|default:"—" }}</td>
+
+                            <td>
+                                {% if log.old_values or log.new_values %}
+                                    <details>
+                                        <summary>View changes</summary>
+                                        {% if log.old_values %}
+                                            <strong>Previous values</strong>
+                                            <pre>{{ log.old_values|pprint }}</pre>
+                                        {% endif %}
+                                        {% if log.new_values %}
+                                            <strong>New values</strong>
+                                            <pre>{{ log.new_values|pprint }}</pre>
+                                        {% endif %}
+                                    </details>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="7" class="notification-empty">
+                                No audit records found.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+</div>
+{% endblock %}

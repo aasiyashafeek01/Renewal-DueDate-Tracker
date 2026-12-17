@@ -67,4 +67,14 @@ urlpatterns = [
         views.item_import,
         name='item_import',
     ),
+    path(
+        'audit-logs/',
+        views.audit_log_list,
+        name='audit_log_all',
+    ),
+    path(
+        'organizations/<int:organization_id>/audit-logs/',
+        views.audit_log_list,
+        name='audit_log_list',
+    ),
 ]

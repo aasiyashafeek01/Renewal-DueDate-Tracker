@@ -7,6 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from organizations.models import Organization, OrganizationMembership
@@ -823,4 +824,109 @@ def item_import(request, organization_id):
     return render(request, 'tracker/item_import.html', {
         'organization': organization,
         'form': form,
+    })
+
+
+
+@login_required
+def audit_log_list(request, organization_id=None):
+    user = request.user
+    selected_organization = ''
+
+    # Super User: can view logs across all active organizations.
+    if user.is_application_superuser:
+        organizations = Organization.objects.filter(is_active=True)
+        selected_organization = request.GET.get('organization', '').strip()
+
+        if organization_id:
+            organization = get_object_or_404(
+                organizations,
+                pk=organization_id,
+            )
+            logs = AuditLog.objects.filter(organization=organization)
+        else:
+            organization = None
+            logs = AuditLog.objects.filter(
+                organization__in=organizations
+            )
+
+            if selected_organization.isdigit():
+                logs = logs.filter(
+                    organization_id=int(selected_organization)
+                )
+
+        role = 'Super User'
+
+    # Company Admin: restricted to their assigned organization.
+    else:
+        if not organization_id:
+            raise PermissionDenied
+
+        organization = get_object_or_404(
+            Organization.objects.filter(
+                memberships__user=user,
+                memberships__role='company_admin',
+                memberships__is_active=True,
+                is_active=True,
+            ).distinct(),
+            pk=organization_id,
+        )
+
+        organizations = Organization.objects.filter(pk=organization.pk)
+        logs = AuditLog.objects.filter(organization=organization)
+        role = 'Company Admin'
+
+    # Filters
+    action = request.GET.get('action', '').strip()
+    username = request.GET.get('user', '').strip()
+    start_date = request.GET.get('start_date', '').strip()
+    end_date = request.GET.get('end_date', '').strip()
+    search = request.GET.get('q', '').strip()
+
+    if action in dict(AuditLog.ACTION_CHOICES):
+        logs = logs.filter(action=action)
+
+    if username:
+        logs = logs.filter(
+            Q(user__email__icontains=username)
+            | Q(user__user_id__icontains=username)
+            | Q(user__username__icontains=username)
+        )
+
+    if start_date:
+        parsed_start = parse_date(start_date)
+        if parsed_start:
+            logs = logs.filter(created_at__date__gte=parsed_start)
+
+    if end_date:
+        parsed_end = parse_date(end_date)
+        if parsed_end:
+            logs = logs.filter(created_at__date__lte=parsed_end)
+
+    if search:
+        logs = logs.filter(
+            Q(description__icontains=search)
+            | Q(model_name__icontains=search)
+            | Q(record_id__icontains=search)
+        )
+
+    logs = logs.select_related(
+        'organization',
+        'user',
+    ).order_by('-created_at')
+
+    return render(request, 'tracker/audit_log_list.html', {
+        'organization': organization,
+        'organizations': organizations,
+        'selected_organization': selected_organization,
+        'logs': logs,
+        'role': role,
+        'action_choices': AuditLog.ACTION_CHOICES,
+        'selected_action': action,
+        'username': username,
+        'start_date': start_date,
+        'end_date': end_date,
+        'search': search,
+        'is_global_audit_view': user.is_application_superuser
+        and organization is None,
     })

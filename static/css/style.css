@@ -2727,6 +2727,49 @@ td {
     box-sizing: border-box;
 }
 
+
+/* Audit Logs */
+
+.audit-log-changes {
+    max-width: 400px;
+    white-space: normal;
+}
+
+.notification-table details {
+    min-width: 150px;
+}
+
+.notification-table details summary {
+    color: #3157b7;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.notification-table pre {
+    max-width: 350px;
+    max-height: 250px;
+    overflow: auto;
+    padding: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.notification-filter-actions a {
+    display: inline-flex;
+    align-items: center;
+    padding: 9px 12px;
+    color: #3157b7;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+
 @media (max-width: 700px) {
     .organizations-heading {
         align-items: flex-start;

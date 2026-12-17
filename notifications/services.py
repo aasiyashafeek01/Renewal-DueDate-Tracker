@@ -305,10 +305,7 @@ def generate_immediate_notification_queue(organization=None, now=None):
                     'last_checked_at',
                 ])
 
-        first_run = (
-                not schedule.immediate_alerts_initialized
-                or not schedule.last_digest_at
-        )
+        first_run = not schedule.immediate_alerts_initialized
 
         # Mark initialization even when there are no eligible candidates.
         if first_run:
