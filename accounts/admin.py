@@ -9,13 +9,13 @@ class CustomUserAdmin(UserAdmin):
 
     fieldsets = UserAdmin.fieldsets + (
         ('Additional Information', {
-            'fields': ('user_id', 'mobile_number', 'must_change_password'),
+            'fields': ('user_id', 'mobile_number', 'whatsapp_number', 'must_change_password'),
         }),
     )
 
     add_fieldsets = UserAdmin.add_fieldsets + (
         ('Additional Information', {
-            'fields': ('email', 'user_id', 'mobile_number', 'must_change_password'),
+            'fields': ('email', 'user_id', 'mobile_number', 'whatsapp_number', 'must_change_password'),
         }),
     )
 
@@ -24,6 +24,7 @@ class CustomUserAdmin(UserAdmin):
         'email',
         'user_id',
         'mobile_number',
+        'whatsapp_number',
         'must_change_password',
         'is_staff',
         'is_active',
@@ -34,4 +35,5 @@ class CustomUserAdmin(UserAdmin):
         'email',
         'user_id',
         'mobile_number',
+        'whatsapp_number',
     )

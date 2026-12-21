@@ -23,6 +23,7 @@ class RenewalItemAdmin(admin.ModelAdmin):
         'organization',
         'category',
         'due_date',
+        'owner',
         'owner_name',
         'status',
     )

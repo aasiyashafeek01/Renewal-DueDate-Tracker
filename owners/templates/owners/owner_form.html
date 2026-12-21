@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_edit %}Edit Owner{% else %}Add Owner{% endif %} | {{ organization.name }}{% endblock %}
+
+{% block content %}
+<div class="item-form-page">
+    <div class="form-page-heading">
+        <div>
+            <h1>{% if is_edit %}Edit Owner ({{ owner.owner_ref }}){% else %}Add Owner{% endif %}</h1>
+            <p>{{ organization.name }}</p>
+        </div>
+        <div>
+            <a href="{% url 'owners:owner_list' organization.id %}" class="secondary-action">Back to Owners</a>
+        </div>
+    </div>
+
+    <div class="form-panel">
+        <form method="post">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="form-error-summary">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="form-fields-grid">
+                {% for field in form %}
+                    <div class="form-field">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.help_text %}
+                            <small class="field-help">{{ field.help_text }}</small>
+                        {% endif %}
+                        {% if field.errors %}
+                            <div class="field-errors">{{ field.errors }}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="primary-action">{% if is_edit %}Save Owner{% else %}Create Owner{% endif %}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

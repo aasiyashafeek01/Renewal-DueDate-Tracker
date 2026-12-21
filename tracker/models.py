@@ -102,6 +102,13 @@ class RenewalItem(models.Model):
     description = models.TextField(blank=True)
 
     # Item-level owner details
+    owner = models.ForeignKey(
+        'owners.Owner',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='renewal_items',
+    )
     owner_name = models.CharField(max_length=150, blank=True)
     owner_email = models.EmailField(blank=True)
 
@@ -160,6 +167,14 @@ class RenewalItem(models.Model):
 
     def _normalize_fields(self, fields_to_normalize=None):
         """Normalize string and email fields (optionally scoped to update_fields)."""
+        if self.owner_id and (
+            fields_to_normalize is None
+            or {'owner', 'owner_id'}.intersection(fields_to_normalize)
+        ):
+            if self.owner.is_active:
+                self.owner_name = self.owner.name
+                self.owner_email = self.owner.primary_email
+
         if fields_to_normalize is None or 'item_name' in fields_to_normalize:
             if self.item_name is not None:
                 self.item_name = self.item_name.strip()
@@ -212,6 +227,31 @@ class RenewalItem(models.Model):
                 'renewal_cost': 'Renewal cost cannot be negative.'
             })
 
+        check_owner = (
+            fields_to_check is None
+            or bool({'owner', 'owner_id', 'organization', 'organization_id'}.intersection(fields_to_check))
+        )
+        if check_owner and self.owner_id and self.organization_id:
+            if self.owner.organization_id != self.organization_id:
+                raise ValidationError({
+                    'owner': 'Selected owner must belong to this organization.'
+                })
+            if not self.owner.is_active:
+                if self._state.adding:
+                    raise ValidationError({
+                        'owner': 'Inactive owners cannot be assigned to new items.'
+                    })
+                previous_owner_id = (
+                    RenewalItem.objects
+                    .filter(pk=self.pk)
+                    .values_list('owner_id', flat=True)
+                    .first()
+                )
+                if previous_owner_id != self.owner_id:
+                    raise ValidationError({
+                        'owner': 'Inactive owners cannot be newly assigned to items.'
+                    })
+
     def clean(self):
         super().clean()
         self._normalize_fields()
@@ -224,13 +264,22 @@ class RenewalItem(models.Model):
         RenewalItem (owner_name, owner_email) is the single source of truth;
         NotificationContact is strictly downstream and never overwrites RenewalItem.
         """
-        from notifications.models import NotificationContact, build_contact_scope_key
+        from notifications.models import (
+            NotificationContact,
+            NotificationPreference,
+            build_contact_scope_key,
+        )
+        from owners.services import grouping_for_owner
 
         item_contacts = NotificationContact.objects.filter(
             organization_id=self.organization_id,
             level='item',
             renewal_item_id=self.pk,
         )
+
+        if self.owner_id and not self.owner.is_active:
+            item_contacts.filter(is_active=True).update(is_active=False)
+            return
 
         if not self.owner_email:
             item_contacts.filter(is_active=True).update(is_active=False)
@@ -260,17 +309,31 @@ class RenewalItem(models.Model):
                 dirty_fields.append('is_active')
             if dirty_fields:
                 existing.save(update_fields=dirty_fields)
-            return
+            contact = existing
+        else:
+            contact = NotificationContact(
+                organization_id=self.organization_id,
+                level='item',
+                renewal_item=self,
+                name=target_name,
+                email=self.owner_email,
+                is_active=True,
+            )
+            contact.save()
 
-        contact = NotificationContact(
-            organization_id=self.organization_id,
-            level='item',
-            renewal_item=self,
-            name=target_name,
-            email=self.owner_email,
-            is_active=True,
-        )
-        contact.save()
+        if self.owner_id:
+            target_grouping = grouping_for_owner(self.owner)
+            pref, pref_created = NotificationPreference.objects.get_or_create(
+                contact=contact,
+                defaults={
+                    'grouping': target_grouping,
+                    'frequency': 'weekly',
+                    'is_enabled': True,
+                },
+            )
+            if not pref_created and pref.grouping != target_grouping:
+                pref.grouping = target_grouping
+                pref.save(update_fields=['grouping'])
 
     def save(self, *args, sync_contact=True, **kwargs):
         update_fields = kwargs.get('update_fields')
@@ -279,7 +342,7 @@ class RenewalItem(models.Model):
             self._normalize_fields(fields_set)
             self._validate_invariants(fields_set)
             should_sync = sync_contact and bool(
-                {'owner_name', 'owner_email', 'organization', 'organization_id'}.intersection(fields_set)
+                {'owner', 'owner_id', 'owner_name', 'owner_email', 'organization', 'organization_id'}.intersection(fields_set)
             )
         else:
             self.clean()
@@ -302,6 +365,8 @@ class RenewalItem(models.Model):
             'due_date': self.due_date,
             'issuing_authority': self.issuing_authority,
             'description': self.description,
+            'owner_id': self.owner_id,
+            'owner_ref': self.owner.owner_ref if self.owner_id else '',
             'owner_name': self.owner_name,
             'owner_email': self.owner_email,
             'renewal_cost': self.renewal_cost,

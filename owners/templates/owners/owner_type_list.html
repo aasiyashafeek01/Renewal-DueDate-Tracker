@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+
+{% block title %}Owner Types | {{ organization.name }}{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+    <div class="dashboard-header">
+        <div>
+            <h1>Owner Types — {{ organization.name }}</h1>
+            <p class="text-muted">Manage owner classification types (e.g. Employee, Customer, Supplier, Tenant).</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'owners:owner_type_create' organization.id %}" class="primary-action">Add Owner Type</a>
+            <a href="{% url 'owners:owner_list' organization.id %}" class="secondary-action">Back to Owners</a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Status</th>
+                    <th>Owners Linked</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ot in owner_types %}
+                    <tr>
+                        <td>{{ ot.name }}</td>
+                        <td>
+                            {% if ot.is_active %}
+                                <span class="badge bg-success">Active</span>
+                            {% else %}
+                                <span class="badge bg-secondary">Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ ot.owners.count }}</td>
+                        <td>
+                            <div class="d-flex gap-2">
+                                <a href="{% url 'owners:owner_type_edit' organization.id ot.id %}" class="btn btn-sm btn-outline-primary">Edit</a>
+                                <form method="post" action="{% url 'owners:owner_type_toggle_status' organization.id ot.id %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm {% if ot.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %}">
+                                        {% if ot.is_active %}Deactivate{% else %}Activate{% endif %}
+                                    </button>
+                                </form>
+                                {% if ot.owners.count == 0 %}
+                                    <form method="post" action="{% url 'owners:owner_type_delete' organization.id ot.id %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="4" class="text-center text-muted">No owner types defined yet.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -27,6 +27,12 @@ class User(AbstractUser):
         blank=True,
     )
 
+    whatsapp_number = models.CharField(
+        max_length=20,
+        null=True,
+        blank=True,
+    )
+
     must_change_password = models.BooleanField(default=False)
 
     is_application_superuser = models.BooleanField(default=False)
@@ -44,6 +50,7 @@ class User(AbstractUser):
             self.user_id = normalized_user_id or None
 
         self.mobile_number = normalize_mobile_number(self.mobile_number)
+        self.whatsapp_number = normalize_mobile_number(self.whatsapp_number)
 
     def clean(self):
         super().clean()

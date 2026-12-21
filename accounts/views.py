@@ -12,7 +12,8 @@ from django.contrib.auth.views import (
 from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
 from django.db import transaction
-from django.shortcuts import redirect, render
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_http_methods
 from django.contrib.auth.decorators import login_required
@@ -20,12 +21,18 @@ from django.contrib.auth.decorators import login_required
 from .forms import (
     IdentifierLoginForm,
     ManagedUserCreationForm,
+    ManagedUserEditForm,
     ExistingUserLookupForm,
     ExistingUserMembershipForm,
 )
 
 from .models import User
 from organizations.models import Organization, OrganizationMembership
+from organizations.permissions import (
+    get_user_role_display,
+    is_company_admin as user_is_company_admin,
+)
+from tracker.models import AuditLog
 
 
 class CustomLoginView(LoginView):
@@ -132,10 +139,29 @@ def user_create(request):
                     user.save()
 
                     # Assign the selected organization and role.
-                    OrganizationMembership.objects.create(
+                    selected_org = form.cleaned_data['organization']
+                    selected_role = form.cleaned_data['role']
+                    membership = OrganizationMembership.objects.create(
                         user=user,
-                        organization=form.cleaned_data['organization'],
-                        role=form.cleaned_data['role'],
+                        organization=selected_org,
+                        role=selected_role,
+                    )
+
+                    AuditLog.record(
+                        organization=selected_org,
+                        user=actor,
+                        action='create',
+                        model_name='User',
+                        record_id=user.id,
+                        new_values={
+                            'email': user.email,
+                            'user_id': user.user_id,
+                            'mobile_number': user.mobile_number,
+                            'whatsapp_number': user.whatsapp_number,
+                            'role': selected_role,
+                            'membership_id': membership.id,
+                        },
+                        description=f'Created user account "{user.email}" ({selected_role}).',
                     )
 
                     # Send the temporary password to the new user.
@@ -249,5 +275,119 @@ def user_add_membership(request):
             'membership_form': membership_form,
             'matched_user': matched_user,
             **get_user_navigation_context(actor),
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET"])
+def org_user_list(request, organization_id):
+    organization = get_object_or_404(
+        Organization,
+        pk=organization_id,
+        is_active=True,
+    )
+    if not user_is_company_admin(request.user, organization):
+        raise PermissionDenied
+
+    query = request.GET.get('q', '').strip()
+    memberships = (
+        OrganizationMembership.objects
+        .filter(organization=organization)
+        .select_related('user')
+        .prefetch_related('category_permissions__category')
+        .order_by('user__first_name', 'user__last_name', 'user__email')
+    )
+    if query:
+        memberships = memberships.filter(
+            Q(user__first_name__icontains=query)
+            | Q(user__last_name__icontains=query)
+            | Q(user__email__icontains=query)
+            | Q(user__user_id__icontains=query)
+            | Q(user__mobile_number__icontains=query)
+            | Q(user__whatsapp_number__icontains=query)
+        )
+
+    role = get_user_role_display(request.user, organization)
+    return render(
+        request,
+        'accounts/user_list.html',
+        {
+            'organization': organization,
+            'role': role,
+            'memberships': memberships,
+            'query': query,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def user_edit(request, organization_id, membership_id):
+    organization = get_object_or_404(
+        Organization,
+        pk=organization_id,
+        is_active=True,
+    )
+    if not user_is_company_admin(request.user, organization):
+        raise PermissionDenied
+
+    membership = get_object_or_404(
+        OrganizationMembership.objects.select_related('user'),
+        pk=membership_id,
+        organization=organization,
+    )
+    target_user = membership.user
+
+    if target_user.is_application_superuser and not request.user.is_application_superuser:
+        raise PermissionDenied
+
+    if request.method == 'POST':
+        old_values = {
+            'first_name': target_user.first_name,
+            'last_name': target_user.last_name,
+            'email': target_user.email,
+            'user_id': target_user.user_id,
+            'mobile_number': target_user.mobile_number,
+            'whatsapp_number': target_user.whatsapp_number,
+            'is_active': target_user.is_active,
+        }
+        form = ManagedUserEditForm(request.POST, instance=target_user)
+        if form.is_valid():
+            with transaction.atomic():
+                updated_user = form.save()
+                AuditLog.record(
+                    organization=organization,
+                    user=request.user,
+                    action='update',
+                    model_name='User',
+                    record_id=updated_user.id,
+                    old_values=old_values,
+                    new_values={
+                        'first_name': updated_user.first_name,
+                        'last_name': updated_user.last_name,
+                        'email': updated_user.email,
+                        'user_id': updated_user.user_id,
+                        'mobile_number': updated_user.mobile_number,
+                        'whatsapp_number': updated_user.whatsapp_number,
+                        'is_active': updated_user.is_active,
+                    },
+                    description=f'Updated user "{updated_user.email}".',
+                )
+            messages.success(request, 'User details updated successfully.')
+            return redirect('accounts:org_user_list', organization_id=organization.id)
+    else:
+        form = ManagedUserEditForm(instance=target_user)
+
+    role = get_user_role_display(request.user, organization)
+    return render(
+        request,
+        'accounts/user_edit.html',
+        {
+            'organization': organization,
+            'role': role,
+            'membership': membership,
+            'target_user': target_user,
+            'form': form,
         },
     )

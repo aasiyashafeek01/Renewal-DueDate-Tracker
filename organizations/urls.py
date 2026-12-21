@@ -17,4 +17,9 @@ urlpatterns = [
         views.organization_toggle_status,
         name='organization_toggle_status',
     ),
+    path(
+        '<int:organization_id>/memberships/<int:membership_id>/permissions/',
+        views.membership_category_permissions,
+        name='membership_category_permissions',
+    ),
 ]

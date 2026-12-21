@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     'tracker.apps.TrackerConfig',
     'documents.apps.DocumentsConfig',
     'notifications.apps.NotificationsConfig',
+    'owners.apps.OwnersConfig',
     'reports.apps.ReportsConfig',
     'dashboard.apps.DashboardConfig',
 ]

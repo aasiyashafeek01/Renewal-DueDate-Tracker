@@ -3,6 +3,7 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 
 from .models import User
+from .phone_utils import normalize_mobile_number
 from organizations.models import Organization, OrganizationMembership
 
 
@@ -32,7 +33,33 @@ class IdentifierLoginForm(AuthenticationForm):
     )
 
 
-class ManagedUserCreationForm(forms.ModelForm):
+class _ManagedUserPhoneMixin:
+
+    def clean_mobile_number(self):
+        return normalize_mobile_number(self.cleaned_data.get('mobile_number'))
+
+    def clean_whatsapp_number(self):
+        return normalize_mobile_number(self.cleaned_data.get('whatsapp_number'))
+
+    def clean(self):
+        cleaned_data = super().clean()
+        mobile = cleaned_data.get('mobile_number')
+        whatsapp = cleaned_data.get('whatsapp_number')
+
+        if not whatsapp and not self.errors.get('whatsapp_number'):
+            if mobile:
+                cleaned_data['whatsapp_number'] = mobile
+                self.instance.whatsapp_number = mobile
+            elif not self.errors.get('mobile_number'):
+                self.add_error(
+                    'whatsapp_number',
+                    'WhatsApp number is required (or provide a mobile number to use as default).',
+                )
+
+        return cleaned_data
+
+
+class ManagedUserCreationForm(_ManagedUserPhoneMixin, forms.ModelForm):
 
     organization = forms.ModelChoiceField(
         queryset=Organization.objects.none(),
@@ -49,6 +76,13 @@ class ManagedUserCreationForm(forms.ModelForm):
         label="Email Address",
     )
 
+    whatsapp_number = forms.CharField(
+        required=False,
+        max_length=20,
+        label="WhatsApp Number",
+        help_text="Include country code (e.g. +919876543210). Leave blank to default to Mobile Number.",
+    )
+
     class Meta:
         model = User
         fields = [
@@ -57,10 +91,14 @@ class ManagedUserCreationForm(forms.ModelForm):
             'email',
             'user_id',
             'mobile_number',
+            'whatsapp_number',
         ]
 
     def __init__(self, *args, actor, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['mobile_number'].help_text = (
+            "Optional. Include country code (e.g. +919876543210)."
+        )
 
         if actor.is_application_superuser:
             self.fields['organization'].queryset = (
@@ -85,6 +123,39 @@ class ManagedUserCreationForm(forms.ModelForm):
                 ('regular_user', 'Regular User'),
                 ('viewer', 'Viewer'),
             ]
+
+
+class ManagedUserEditForm(_ManagedUserPhoneMixin, forms.ModelForm):
+
+    email = forms.EmailField(
+        required=True,
+        label="Email Address",
+    )
+
+    whatsapp_number = forms.CharField(
+        required=False,
+        max_length=20,
+        label="WhatsApp Number",
+        help_text="Include country code (e.g. +919876543210). Leave blank to default to Mobile Number.",
+    )
+
+    class Meta:
+        model = User
+        fields = [
+            'first_name',
+            'last_name',
+            'email',
+            'user_id',
+            'mobile_number',
+            'whatsapp_number',
+            'is_active',
+        ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['mobile_number'].help_text = (
+            "Optional. Include country code (e.g. +919876543210)."
+        )
 
 
 

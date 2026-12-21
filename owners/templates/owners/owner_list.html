@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+
+{% block title %}Owners | {{ organization.name }}{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+    <div class="dashboard-header">
+        <div>
+            <h1>Owners — {{ organization.name }}</h1>
+            <p class="text-muted">Manage internal and external notification owners for {{ organization.name }}.</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            {% if can_manage %}
+                <a href="{% url 'owners:owner_create' organization.id %}" class="primary-action">Add Owner</a>
+            {% endif %}
+            {% if can_manage_types %}
+                <a href="{% url 'owners:organization_owners' organization.id %}" class="secondary-action">Company Owners</a>
+                <a href="{% url 'owners:owner_type_list' organization.id %}" class="secondary-action">Owner Types</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <strong>Company-level Owners:</strong>
+            {% if company_owners %}
+                {% for co in company_owners %}
+                    <span class="badge bg-primary me-1">{{ co.owner.name }} ({{ co.owner.owner_ref }})</span>
+                {% endfor %}
+            {% else %}
+                <span class="text-warning">No company-level owner assigned yet.</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <form method="get" class="mb-3 d-flex gap-2 flex-wrap">
+        <input type="text" name="q" value="{{ query }}" placeholder="Search by Owner Name or OwnerRef..." class="form-control">
+        <select name="owner_type" class="form-select" style="max-width: 220px;">
+            <option value="">All Owner Types</option>
+            {% for ot in owner_types %}
+                <option value="{{ ot.id }}" {% if selected_owner_type == ot.id|stringformat:'s' %}selected{% endif %}>{{ ot.name }}</option>
+            {% endfor %}
+        </select>
+        <select name="status" class="form-select" style="max-width: 160px;">
+            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Only</option>
+            <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive Only</option>
+            <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+        </select>
+        <button type="submit" class="secondary-action">Filter</button>
+    </form>
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>OwnerRef</th>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Primary Email</th>
+                    <th>Mobile / WhatsApp</th>
+                    <th>Category Owner</th>
+                    <th>Alert Preference</th>
+                    <th>Status</th>
+                    {% if can_manage %}<th>Actions</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for owner in owners %}
+                    <tr>
+                        <td><code>{{ owner.owner_ref }}</code></td>
+                        <td>{{ owner.name }}</td>
+                        <td>{{ owner.owner_type.name }}</td>
+                        <td>
+                            <div>{{ owner.primary_email }}</div>
+                            {% if owner.secondary_email %}<small class="text-muted">{{ owner.secondary_email }}</small>{% endif %}
+                        </td>
+                        <td>
+                            <div>{{ owner.primary_mobile|default:"—" }}</div>
+                            {% if owner.whatsapp_number %}<small class="text-muted">WA: {{ owner.whatsapp_number }}</small>{% endif %}
+                        </td>
+                        <td>{% if owner.is_category_level_owner %}Eligible{% else %}Document Only{% endif %}</td>
+                        <td>{{ owner.get_email_alert_type_display }}</td>
+                        <td>
+                            {% if owner.is_active %}
+                                <span class="badge bg-success">Active</span>
+                            {% else %}
+                                <span class="badge bg-secondary">Inactive</span>
+                            {% endif %}
+                        </td>
+                        {% if can_manage %}
+                            <td>
+                                <div class="d-flex gap-2">
+                                    <a href="{% url 'owners:owner_edit' organization.id owner.id %}" class="btn btn-sm btn-outline-primary">Edit</a>
+                                    <form method="post" action="{% url 'owners:owner_toggle_status' organization.id owner.id %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm {% if owner.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %}">
+                                            {% if owner.is_active %}Deactivate{% else %}Activate{% endif %}
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        {% endif %}
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="{% if can_manage %}9{% else %}8{% endif %}" class="text-center text-muted">No owners found.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -47,7 +47,7 @@ def get_upcoming_items(organization=None, today=None):
 
 
 def get_item_recipients(item):
-    """Return active matching contacts with enabled preferences."""
+    """Return active matching contacts with enabled preferences, deduplicated by email."""
     contacts = NotificationContact.objects.filter(
         organization_id=item.organization_id,
         is_active=True,
@@ -57,7 +57,8 @@ def get_item_recipients(item):
         'preference',
     )
 
-    recipients = []
+    level_priority = {'organization': 0, 'category': 1, 'item': 2}
+    deduped_by_email = {}
 
     for contact in contacts:
         if contact.level == 'organization':
@@ -79,10 +80,15 @@ def get_item_recipients(item):
                 contact=contact
             )
 
-        if preference.is_enabled:
-            recipients.append(contact)
+        if not preference.is_enabled:
+            continue
 
-    return recipients
+        norm_email = (contact.email or '').strip().lower()
+        existing = deduped_by_email.get(norm_email)
+        if existing is None or level_priority.get(contact.level, 99) < level_priority.get(existing.level, 99):
+            deduped_by_email[norm_email] = contact
+
+    return list(deduped_by_email.values())
 
 
 def get_notification_candidates(organization=None, today=None):

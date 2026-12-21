@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+
+{% block title %}Company-level Owners | {{ organization.name }}{% endblock %}
+
+{% block content %}
+<div class="item-form-page">
+    <div class="form-page-heading">
+        <div>
+            <h1>Company-level Owners — {{ organization.name }}</h1>
+            <p>Select one or more active owners eligible for Category/Company-level alerts.</p>
+        </div>
+        <div>
+            <a href="{% url 'owners:owner_list' organization.id %}" class="secondary-action">Back to Owners</a>
+        </div>
+    </div>
+
+    <div class="form-panel">
+        <form method="post">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="form-error-summary">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="mb-4">
+                <label class="form-label fw-semibold">{{ form.owners.label }}</label>
+                <div class="border rounded p-3">
+                    {{ form.owners }}
+                </div>
+                {% if form.owners.errors %}
+                    <div class="field-errors">{{ form.owners.errors }}</div>
+                {% endif %}
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="primary-action">Save Company-level Owners</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

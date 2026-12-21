@@ -11,6 +11,7 @@ urlpatterns = [
     path('tracker/', include('tracker.urls')),
     path('documents/', include('documents.urls')),
     path('notifications/', include('notifications.urls')),
+    path('owners/', include('owners.urls')),
     path('dashboard/', include('dashboard.urls')),
     path('reports/', include('reports.urls')),
 ]
