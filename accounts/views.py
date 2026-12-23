@@ -246,7 +246,6 @@ def user_create(request):
     )
 
 
-
 @login_required
 @require_http_methods(["GET", "POST"])
 def user_add_membership(request):
@@ -267,7 +266,9 @@ def user_add_membership(request):
     membership_form = None
 
     if request.method == 'POST':
-        if request.POST.get('action') == 'lookup':
+        action = request.POST.get('action')
+
+        if action == 'lookup':
             lookup_form = ExistingUserLookupForm(request.POST)
 
             if lookup_form.is_valid():
@@ -278,7 +279,7 @@ def user_add_membership(request):
                     actor=actor,
                 )
 
-        elif request.POST.get('action') == 'add':
+        elif action == 'add':
             membership_form = ExistingUserMembershipForm(
                 request.POST,
                 actor=actor,
@@ -287,15 +288,48 @@ def user_add_membership(request):
             if membership_form.is_valid():
                 user = membership_form.cleaned_data['existing_user']
                 organization = membership_form.cleaned_data['organization']
+                role = membership_form.cleaned_data['role']
 
                 with transaction.atomic():
-                    OrganizationMembership.objects.update_or_create(
+                    membership, _ = OrganizationMembership.objects.update_or_create(
                         user=user,
                         organization=organization,
                         defaults={
-                            'role': membership_form.cleaned_data['role'],
+                            'role': role,
                             'is_active': True,
                         },
+                    )
+
+                    # Remove any old category permissions before
+                    # applying the newly granted access.
+                    membership.category_permissions.all().delete()
+
+                    if role == 'company_admin':
+                        membership.has_all_categories = True
+
+                    else:
+                        access_scope = membership_form.cleaned_data[
+                            'access_scope'
+                        ]
+
+                        membership.has_all_categories = (
+                            access_scope == 'all'
+                        )
+
+                        if access_scope == 'selected':
+                            MembershipCategoryPermission.objects.bulk_create([
+                                MembershipCategoryPermission(
+                                    membership=membership,
+                                    category=category,
+                                    granted_by=actor,
+                                )
+                                for category in membership_form.cleaned_data[
+                                    'categories'
+                                ]
+                            ])
+
+                    membership.save(
+                        update_fields=['has_all_categories']
                     )
 
                 messages.success(
@@ -303,6 +337,27 @@ def user_add_membership(request):
                     'Existing user successfully added to the organization.',
                 )
                 return redirect('accounts:user_add_membership')
+
+    else:
+        # Restore the selected user and organization when the
+        # organization dropdown triggers a page refresh.
+        user_id = request.GET.get('user_id')
+        organization_id = request.GET.get('organization')
+
+        if user_id:
+            matched_user = get_object_or_404(
+                User,
+                user_id__iexact=user_id,
+                is_active=True,
+            )
+
+            membership_form = ExistingUserMembershipForm(
+                initial={
+                    'user_id': matched_user.user_id,
+                    'organization': organization_id,
+                },
+                actor=actor,
+            )
 
     return render(
         request,
@@ -314,7 +369,6 @@ def user_add_membership(request):
             **get_user_navigation_context(actor),
         },
     )
-
 
 @login_required
 @require_http_methods(["GET"])

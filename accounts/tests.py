@@ -4,7 +4,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.core import mail
 
-from organizations.models import Organization, OrganizationMembership
+from organizations.models import Organization, OrganizationMembership, MembershipCategoryPermission
+from tracker.models import Category
 
 from .models import User
 from .phone_utils import normalize_mobile_number
@@ -416,6 +417,16 @@ class ExistingUserMembershipTests(TestCase):
             last_name='Employee',
         )
 
+        self.category1 = Category.objects.create(
+            organization=self.org2,
+            name='Software',
+        )
+
+        self.category2 = Category.objects.create(
+            organization=self.org2,
+            name='Insurance',
+        )
+
         OrganizationMembership.objects.create(
             user=self.existing_user,
             organization=self.org1,
@@ -475,7 +486,9 @@ class ExistingUserMembershipTests(TestCase):
                 'user_id': 'EXIST001',
                 'organization': self.org2.pk,
                 'role': 'viewer',
-            },
+                'access_scope': 'selected',
+                'categories': [self.category1.pk],
+            }
         )
 
         self.assertRedirects(
@@ -490,6 +503,20 @@ class ExistingUserMembershipTests(TestCase):
                 role='viewer',
                 is_active=True,
             ).exists()
+        )
+
+        membership = OrganizationMembership.objects.get(
+            user=self.existing_user,
+            organization=self.org2,
+        )
+
+        self.assertFalse(membership.has_all_categories)
+
+        self.assertQuerySetEqual(
+            membership.category_permissions.order_by('category_id').values_list(
+                'category_id', flat=True
+            ),
+            [self.category1.pk],
         )
 
     def test_duplicate_membership_is_rejected(self):
@@ -525,6 +552,22 @@ class ExistingUserMembershipTests(TestCase):
             user=self.existing_user,
             organization=self.org1,
         )
+
+        # Add an old permission to verify it gets replaced.
+        old_category = Category.objects.create(
+            organization=self.org1,
+            name='Old Category',
+        )
+
+        membership.has_all_categories = False
+        membership.save(update_fields=['has_all_categories'])
+
+        MembershipCategoryPermission.objects.create(
+            membership=membership,
+            category=old_category,
+            granted_by=self.company_admin,
+        )
+
         membership.is_active = False
         membership.save(update_fields=['is_active'])
 
@@ -537,6 +580,8 @@ class ExistingUserMembershipTests(TestCase):
                 'user_id': 'EXIST001',
                 'organization': self.org1.pk,
                 'role': 'viewer',
+                'access_scope': 'selected',
+                'categories': [old_category.pk],
             },
         )
 
@@ -549,6 +594,12 @@ class ExistingUserMembershipTests(TestCase):
 
         self.assertTrue(membership.is_active)
         self.assertEqual(membership.role, 'viewer')
+        self.assertFalse(membership.has_all_categories)
+
+        self.assertEqual(
+            membership.category_permissions.count(),
+            1,
+        )
 
     def test_regular_user_cannot_add_memberships(self):
         self.client.force_login(self.existing_user)
@@ -559,3 +610,29 @@ class ExistingUserMembershipTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_existing_user_can_be_granted_all_categories(self):
+        self.client.force_login(self.company_admin)
+
+        response = self.client.post(
+            reverse('accounts:user_add_membership'),
+            {
+                'action': 'add',
+                'user_id': 'EXIST001',
+                'organization': self.org2.pk,
+                'role': 'regular_user',
+                'access_scope': 'all',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:user_add_membership'),
+        )
+
+        membership = OrganizationMembership.objects.get(
+            user=self.existing_user,
+            organization=self.org2,
+        )
+
+        self.assertTrue(membership.has_all_categories)
+        self.assertEqual(membership.category_permissions.count(), 0)

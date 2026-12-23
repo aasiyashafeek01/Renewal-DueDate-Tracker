@@ -313,6 +313,7 @@ class ExistingUserLookupForm(forms.Form):
         return user_id
 
 
+
 class ExistingUserMembershipForm(forms.Form):
     user_id = forms.CharField(widget=forms.HiddenInput())
 
@@ -326,8 +327,28 @@ class ExistingUserMembershipForm(forms.Form):
         label="User Role",
     )
 
+    access_scope = forms.ChoiceField(
+        choices=[
+            ('all', 'All Categories'),
+            ('selected', 'Selected Categories Only'),
+        ],
+        initial='all',
+        required=False,
+        label='Category Access',
+    )
+
+    categories = forms.ModelMultipleChoiceField(
+        queryset=Category.objects.none(),
+        required=False,
+        label='Select Categories',
+        widget=forms.SelectMultiple(attrs={
+            'class': 'form-control category-multi-select',
+        }),
+    )
+
     def __init__(self, *args, actor, **kwargs):
         super().__init__(*args, **kwargs)
+        self.actor = actor
 
         if actor.is_application_superuser:
             self.fields['organization'].queryset = (
@@ -336,6 +357,11 @@ class ExistingUserMembershipForm(forms.Form):
             self.fields['role'].choices = [
                 ('company_admin', 'Company Admin'),
             ]
+
+            # Company Admins have unrestricted category access.
+            self.fields.pop('access_scope')
+            self.fields.pop('categories')
+
         else:
             self.fields['organization'].queryset = (
                 Organization.objects.filter(
@@ -345,10 +371,25 @@ class ExistingUserMembershipForm(forms.Form):
                     is_active=True,
                 ).distinct()
             )
+
             self.fields['role'].choices = [
                 ('regular_user', 'Regular User'),
                 ('viewer', 'Viewer'),
             ]
+
+            organization_id = (
+                self.data.get('organization')
+                if self.is_bound
+                else self.initial.get('organization')
+            )
+
+            if organization_id:
+                self.fields['categories'].queryset = (
+                    Category.objects.filter(
+                        organization_id=organization_id,
+                        is_active=True,
+                    ).order_by('name')
+                )
 
     def clean(self):
         cleaned_data = super().clean()
@@ -379,5 +420,18 @@ class ExistingUserMembershipForm(forms.Form):
                 )
 
             cleaned_data['existing_user'] = user
+
+        if not self.actor.is_application_superuser:
+            access_scope = cleaned_data.get('access_scope') or 'all'
+            cleaned_data['access_scope'] = access_scope
+
+            if (
+                access_scope == 'selected'
+                and not cleaned_data.get('categories')
+            ):
+                self.add_error(
+                    'categories',
+                    'Select at least one category.'
+                )
 
         return cleaned_data
