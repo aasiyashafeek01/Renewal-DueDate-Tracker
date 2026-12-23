@@ -1,51 +1,141 @@
+
+
 {% extends 'base.html' %}
 
 {% block title %}Edit User | {{ organization.name }}{% endblock %}
 
 {% block content %}
+
 <div class="item-form-page">
-    <div class="form-page-heading">
-        <div>
-            <h1>Edit User</h1>
-            <p>{{ organization.name }} — Role: {{ membership.get_role_display }}</p>
-        </div>
-        <div>
-            <a href="{% url 'accounts:org_user_list' organization.id %}" class="secondary-action">Back to Users</a>
-        </div>
+
+
+<div class="form-page-heading">
+    <div>
+        <h1>Edit User</h1>
+        <p>{{ organization.name }} — Role: {{ membership.get_role_display }}</p>
     </div>
 
-    <div class="form-panel">
-        <form method="post">
-            {% csrf_token %}
-
-            {% if form.non_field_errors %}
-                <div class="form-error-summary">
-                    {{ form.non_field_errors }}
-                </div>
-            {% endif %}
-
-            <div class="form-fields-grid">
-                {% for field in form %}
-                    <div class="form-field">
-                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {{ field }}
-                        {% if field.help_text %}
-                            <small class="field-help">{{ field.help_text }}</small>
-                        {% endif %}
-                        {% if field.errors %}
-                            <div class="field-errors">{{ field.errors }}</div>
-                        {% endif %}
-                    </div>
-                {% endfor %}
-            </div>
-
-            <div class="form-actions d-flex gap-2">
-                <button type="submit" class="primary-action">Save Changes</button>
-                {% if membership.role != 'company_admin' %}
-                    <a href="{% url 'organizations:membership_category_permissions' organization.id membership.id %}" class="secondary-action">Manage Category Access</a>
-                {% endif %}
-            </div>
-        </form>
+    <div>
+        <a href="{% url 'accounts:org_user_list' organization.id %}"
+           class="secondary-action">
+            Back to Users
+        </a>
     </div>
 </div>
+
+<div class="form-panel">
+
+    <div class="form-panel-heading">
+        <h2>User Details</h2>
+    </div>
+
+    <p class="field-help">* Required fields</p>
+
+    <form method="post">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="form-error-summary">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <div class="form-fields-grid">
+
+            {% for field in form %}
+                {% if field.name != 'mobile_country_code' and field.name != 'mobile_local_number' and field.name != 'whatsapp_country_code' and field.name != 'whatsapp_local_number' and field.name != 'whatsapp_same_as_mobile' %}
+                    <div class="form-field">
+                        <label for="{{ field.id_for_label }}">
+                            {{ field.label }}
+                            {% if field.field.required %}*{% endif %}
+                        </label>
+
+                        {{ field }}
+
+                        {% if field.help_text %}
+                            <small class="field-help">
+                                {{ field.help_text }}
+                            </small>
+                        {% endif %}
+
+                        {% if field.errors %}
+                            <div class="field-errors">
+                                {{ field.errors }}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            {% endfor %}
+
+            <!-- Mobile Number -->
+            <div class="form-field">
+                <label>Mobile Number</label>
+
+                <div class="phone-input-group">
+                    {{ form.mobile_country_code }}
+                    {{ form.mobile_local_number }}
+                </div>
+
+                {% if form.mobile_country_code.errors %}
+                    <div class="field-errors">
+                        {{ form.mobile_country_code.errors }}
+                    </div>
+                {% endif %}
+
+                {% if form.mobile_local_number.errors %}
+                    <div class="field-errors">
+                        {{ form.mobile_local_number.errors }}
+                    </div>
+                {% endif %}
+            </div>
+
+            <!-- WhatsApp Number -->
+            <div class="form-field">
+                <label>WhatsApp Number</label>
+
+                <div class="phone-input-group">
+                    {{ form.whatsapp_country_code }}
+                    {{ form.whatsapp_local_number }}
+                </div>
+
+                <div style="margin-top: 8px;">
+                    <label for="{{ form.whatsapp_same_as_mobile.id_for_label }}"
+                           style="display: inline-flex; align-items: center; gap: 7px; width: auto; margin: 0; font-size: 13px; font-weight: 400; cursor: pointer;">
+                        <span style="display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex: 0 0 14px;">
+                            {{ form.whatsapp_same_as_mobile }}
+                        </span>
+                        Same as Mobile Number
+                    </label>
+                </div>
+
+                {% if form.whatsapp_local_number.errors %}
+                    <div class="field-errors">
+                        {{ form.whatsapp_local_number.errors }}
+                    </div>
+                {% endif %}
+            </div>
+
+        </div>
+
+        <div class="form-actions d-flex gap-2">
+            <button type="submit" class="primary-action">
+                Save Changes
+            </button>
+
+            {% if membership.role != 'company_admin' %}
+                <a href="{% url 'organizations:membership_category_permissions' organization.id membership.id %}"
+                   class="secondary-action">
+                    Manage Category Access
+                </a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+\</div>
+
+\<style> .phone-input-group {     display: flex;     align-items: stretch;     width: 100%;     gap: 0; }  .phone-input-group .phone-country-code {     width: 105px;     min-width: 105px;     border-radius: 6px 0 0 6px; }  .phone-input-group .phone-local-number {     flex: 1;     min-width: 0;     border-radius: 0 6px 6px 0; }  /\* Compact WhatsApp checkbox \*/ .form-panel .form-field label[for="id_whatsapp_same_as_mobile"] {     display: inline-flex !important;     align-items: center;     gap: 7px;     width: auto !important;     margin: 0;     font-size: 13px;     font-weight: 400;     cursor: pointer; }  .form-panel #id_whatsapp_same_as_mobile {     appearance: auto;     -webkit-appearance: checkbox;     display: inline-block !important;     width: 14px !important;     height: 14px !important;     min-width: 14px !important;     max-width: 14px !important;     margin: 0 !important;     padding: 0 !important;     flex: 0 0 14px;     cursor: pointer; } \</style>
+
+\<script> document.addEventListener('DOMContentLoaded', function () {     const sameCheckbox = document.getElementById(         'id_whatsapp_same_as_mobile'     );     const mobileCode = document.getElementById(         'id_mobile_country_code'     );     const mobileNumber = document.getElementById(         'id_mobile_local_number'     );     const whatsappCode = document.getElementById(         'id_whatsapp_country_code'     );     const whatsappNumber = document.getElementById(         'id_whatsapp_local_number'     );      if (!sameCheckbox || !mobileCode || !mobileNumber ||         !whatsappCode || !whatsappNumber) {         return;     }      function copyMobileNumber() {         if (sameCheckbox.checked) {             whatsappCode.value = mobileCode.value;             whatsappNumber.value = mobileNumber.value;         }     }      function updateWhatsApp() {         copyMobileNumber();         whatsappCode.disabled = sameCheckbox.checked;         whatsappNumber.readOnly = sameCheckbox.checked;     }      sameCheckbox.addEventListener('change', updateWhatsApp);     mobileCode.addEventListener('change', copyMobileNumber);     mobileNumber.addEventListener('input', copyMobileNumber);      updateWhatsApp(); }); \</script>
+
 {% endblock %}

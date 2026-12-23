@@ -1,11 +1,11 @@
-
+import phonenumbers
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 
 from .models import User
 from .phone_utils import normalize_mobile_number
 from organizations.models import Organization, OrganizationMembership
-
+from tracker.models import Category
 
 class IdentifierLoginForm(AuthenticationForm):
 
@@ -33,33 +33,117 @@ class IdentifierLoginForm(AuthenticationForm):
     )
 
 
+
 class _ManagedUserPhoneMixin:
+    COUNTRY_CODES = sorted({
+        (f'+{code}', f'+{code}')
+        for code in phonenumbers.COUNTRY_CODE_TO_REGION_CODE
+    })
 
-    def clean_mobile_number(self):
-        return normalize_mobile_number(self.cleaned_data.get('mobile_number'))
+    def _add_phone_fields(self):
+        for prefix in ('mobile', 'whatsapp'):
+            self.fields[f'{prefix}_country_code'] = forms.ChoiceField(
+                choices=self.COUNTRY_CODES,
+                initial='+91',
+                required=False,
+                label='',
+                widget=forms.Select(attrs={
+                    'class': 'phone-country-code',
+                }),
+            )
 
-    def clean_whatsapp_number(self):
-        return normalize_mobile_number(self.cleaned_data.get('whatsapp_number'))
+            self.fields[f'{prefix}_local_number'] = forms.CharField(
+                required=False,
+                max_length=20,
+                label='',
+                widget=forms.TextInput(attrs={
+                    'class': 'phone-local-number',
+                    'placeholder': 'Enter phone number',
+                }),
+            )
+
+        self.fields['whatsapp_same_as_mobile'] = forms.BooleanField(
+            required=False,
+            label='Use the same number as Mobile Number',
+        )
+
+    def _populate_phone_initial(self, prefix, number):
+        if not number:
+            return
+
+        try:
+            parsed = phonenumbers.parse(number, None)
+            self.initial[f'{prefix}_country_code'] = f'+{parsed.country_code}'
+            self.initial[f'{prefix}_local_number'] = str(
+                parsed.national_number
+            )
+        except phonenumbers.NumberParseException:
+            pass
 
     def clean(self):
         cleaned_data = super().clean()
-        mobile = cleaned_data.get('mobile_number')
-        whatsapp = cleaned_data.get('whatsapp_number')
 
-        if not whatsapp and not self.errors.get('whatsapp_number'):
-            if mobile:
-                cleaned_data['whatsapp_number'] = mobile
-                self.instance.whatsapp_number = mobile
-            elif not self.errors.get('mobile_number'):
-                self.add_error(
-                    'whatsapp_number',
-                    'WhatsApp number is required (or provide a mobile number to use as default).',
+        mobile = None
+        whatsapp = None
+
+        same_as_mobile = cleaned_data.get(
+            'whatsapp_same_as_mobile', False
+        )
+
+        mobile_country_code = (
+            cleaned_data.get('mobile_country_code') or '+91'
+        )
+        mobile_local_number = cleaned_data.get('mobile_local_number')
+
+        if mobile_local_number:
+            try:
+                mobile = normalize_mobile_number(
+                    f'{mobile_country_code}{mobile_local_number}'
                 )
+            except forms.ValidationError as error:
+                self.add_error('mobile_local_number', error)
+
+        if same_as_mobile:
+            whatsapp = mobile
+        else:
+            whatsapp_country_code = (
+                cleaned_data.get('whatsapp_country_code') or '+91'
+            )
+            whatsapp_local_number = cleaned_data.get(
+                'whatsapp_local_number'
+            )
+
+            if whatsapp_local_number:
+                try:
+                    whatsapp = normalize_mobile_number(
+                        f'{whatsapp_country_code}{whatsapp_local_number}'
+                    )
+                except forms.ValidationError as error:
+                    self.add_error('whatsapp_local_number', error)
+
+        cleaned_data['mobile_number'] = mobile
+        cleaned_data['whatsapp_number'] = whatsapp
 
         return cleaned_data
 
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+
+        instance.mobile_number = self.cleaned_data.get('mobile_number')
+        instance.whatsapp_number = self.cleaned_data.get('whatsapp_number')
+
+        if commit:
+            instance.save()
+            self.save_m2m()
+
+        return instance
 
 class ManagedUserCreationForm(_ManagedUserPhoneMixin, forms.ModelForm):
+
+    first_name = forms.CharField(
+        required=True,
+        label="First Name",
+    )
 
     organization = forms.ModelChoiceField(
         queryset=Organization.objects.none(),
@@ -71,16 +155,28 @@ class ManagedUserCreationForm(_ManagedUserPhoneMixin, forms.ModelForm):
         label="User Role",
     )
 
+    access_scope = forms.ChoiceField(
+        choices=[
+            ('all', 'All Categories'),
+            ('selected', 'Selected Categories Only'),
+        ],
+        initial='all',
+        required=False,
+        label='Category Access',
+    )
+
+    categories = forms.ModelMultipleChoiceField(
+        queryset=Category.objects.none(),
+        required=False,
+        label='Select Categories',
+        widget=forms.SelectMultiple(attrs={
+            'class': 'form-control category-multi-select',
+        }),
+    )
+
     email = forms.EmailField(
         required=True,
         label="Email Address",
-    )
-
-    whatsapp_number = forms.CharField(
-        required=False,
-        max_length=20,
-        label="WhatsApp Number",
-        help_text="Include country code (e.g. +919876543210). Leave blank to default to Mobile Number.",
     )
 
     class Meta:
@@ -90,15 +186,13 @@ class ManagedUserCreationForm(_ManagedUserPhoneMixin, forms.ModelForm):
             'last_name',
             'email',
             'user_id',
-            'mobile_number',
-            'whatsapp_number',
         ]
 
     def __init__(self, *args, actor, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['mobile_number'].help_text = (
-            "Optional. Include country code (e.g. +919876543210)."
-        )
+        self.actor = actor
+
+        self._add_phone_fields()
 
         if actor.is_application_superuser:
             self.fields['organization'].queryset = (
@@ -108,6 +202,10 @@ class ManagedUserCreationForm(_ManagedUserPhoneMixin, forms.ModelForm):
             self.fields['role'].choices = [
                 ('company_admin', 'Company Admin'),
             ]
+
+            self.fields.pop('access_scope')
+            self.fields.pop('categories')
+
 
         else:
             managed_organizations = Organization.objects.filter(
@@ -124,19 +222,44 @@ class ManagedUserCreationForm(_ManagedUserPhoneMixin, forms.ModelForm):
                 ('viewer', 'Viewer'),
             ]
 
+            organization_id = (
+                self.data.get('organization')
+                if self.is_bound
+                else self.initial.get('organization')
+            )
+
+            if organization_id:
+                self.fields['categories'].queryset = Category.objects.filter(
+                    organization_id=organization_id,
+                    is_active=True,
+                ).order_by('name')
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        if not self.actor.is_application_superuser:
+            access_scope = cleaned_data.get('access_scope') or 'all'
+            cleaned_data['access_scope'] = access_scope
+            categories = cleaned_data.get('categories')
+
+            if access_scope == 'selected' and not categories:
+                self.add_error(
+                    'categories',
+                    'Select at least one category.'
+                )
+
+        return cleaned_data
+
 
 class ManagedUserEditForm(_ManagedUserPhoneMixin, forms.ModelForm):
+    first_name = forms.CharField(
+        required=True,
+        label="First Name",
+    )
 
     email = forms.EmailField(
         required=True,
         label="Email Address",
-    )
-
-    whatsapp_number = forms.CharField(
-        required=False,
-        max_length=20,
-        label="WhatsApp Number",
-        help_text="Include country code (e.g. +919876543210). Leave blank to default to Mobile Number.",
     )
 
     class Meta:
@@ -146,18 +269,26 @@ class ManagedUserEditForm(_ManagedUserPhoneMixin, forms.ModelForm):
             'last_name',
             'email',
             'user_id',
-            'mobile_number',
-            'whatsapp_number',
             'is_active',
         ]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['mobile_number'].help_text = (
-            "Optional. Include country code (e.g. +919876543210)."
-        )
 
+        self._add_phone_fields()
 
+        if self.instance and self.instance.pk:
+            self._populate_phone_initial(
+                'mobile', self.instance.mobile_number
+            )
+            self._populate_phone_initial(
+                'whatsapp', self.instance.whatsapp_number
+            )
+
+            self.initial['whatsapp_same_as_mobile'] = (
+                    bool(self.instance.mobile_number)
+                    and self.instance.mobile_number == self.instance.whatsapp_number
+            )
 
 class ExistingUserLookupForm(forms.Form):
     user_id = forms.CharField(

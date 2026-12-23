@@ -27,7 +27,7 @@ from .forms import (
 )
 
 from .models import User
-from organizations.models import Organization, OrganizationMembership
+from organizations.models import Organization, OrganizationMembership, MembershipCategoryPermission
 from organizations.permissions import (
     get_user_role_display,
     is_company_admin as user_is_company_admin,
@@ -141,11 +141,28 @@ def user_create(request):
                     # Assign the selected organization and role.
                     selected_org = form.cleaned_data['organization']
                     selected_role = form.cleaned_data['role']
+
                     membership = OrganizationMembership.objects.create(
                         user=user,
                         organization=selected_org,
                         role=selected_role,
                     )
+
+                    # Configure category access for Regular Users and Viewers.
+                    if not actor.is_application_superuser:
+                        access_scope = form.cleaned_data['access_scope']
+                        selected_categories = form.cleaned_data['categories']
+
+                        membership.has_all_categories = (access_scope == 'all')
+                        membership.save(update_fields=['has_all_categories'])
+
+                        if access_scope == 'selected':
+                            for category in selected_categories:
+                                MembershipCategoryPermission.objects.create(
+                                    membership=membership,
+                                    category=category,
+                                    granted_by=actor,
+                                )
 
                     AuditLog.record(
                         organization=selected_org,
@@ -160,6 +177,21 @@ def user_create(request):
                             'whatsapp_number': user.whatsapp_number,
                             'role': selected_role,
                             'membership_id': membership.id,
+                            'category_access': (
+                                'all'
+                                if membership.has_all_categories
+                                else 'selected'
+                            ),
+                            'permitted_categories': (
+                                list(
+                                    membership.category_permissions.values_list(
+                                        'category__name',
+                                        flat=True,
+                                    )
+                                )
+                                if not membership.has_all_categories
+                                else ['All Categories']
+                            ),
                         },
                         description=f'Created user account "{user.email}" ({selected_role}).',
                     )
@@ -197,7 +229,12 @@ def user_create(request):
                 )
 
     else:
-        form = ManagedUserCreationForm(actor=actor)
+        form = ManagedUserCreationForm(
+            actor=actor,
+            initial={
+                'organization': request.GET.get('organization')
+            } if request.GET.get('organization') else None,
+        )
 
     return render(
         request,
