@@ -14,7 +14,11 @@ from django.urls import reverse
 from .import_services import validate_excel_file, import_renewal_items
 from .models import AuditLog, Category, RenewalHistory, RenewalItem
 from accounts.models import User
-from organizations.models import Organization, OrganizationMembership
+from organizations.models import (
+    MembershipCategoryPermission,
+    Organization,
+    OrganizationMembership,
+)
 
 
 class TrackerModelTests(TestCase):
@@ -360,11 +364,35 @@ class RenewalItemViewTests(TestCase):
             name='Insurance',
         )
 
+        self.unassigned_category = Category.objects.create(
+            organization=self.org1,
+            name='Permits',
+        )
+
+        for role_user in (self.regular, self.viewer):
+            membership = OrganizationMembership.objects.get(
+                organization=self.org1,
+                user=role_user,
+            )
+            MembershipCategoryPermission.objects.create(
+                membership=membership,
+                category=self.category,
+                granted_by=self.admin,
+            )
+
         self.item = RenewalItem.objects.create(
             organization=self.org1,
             category=self.category,
             item_name='Office Insurance',
             due_date=date(2027, 5, 1),
+            created_by=self.admin,
+        )
+
+        self.unassigned_item = RenewalItem.objects.create(
+            organization=self.org1,
+            category=self.unassigned_category,
+            item_name='Factory Permit',
+            due_date=date(2027, 6, 1),
             created_by=self.admin,
         )
 
@@ -402,14 +430,54 @@ class RenewalItemViewTests(TestCase):
             ).exists()
         )
 
-    def test_regular_user_cannot_create_item(self):
+    def test_regular_user_can_create_item_in_permitted_category_only(self):
         self.client.force_login(self.regular)
 
         response = self.client.get(
             reverse('tracker:item_create', args=[self.org1.id])
         )
+        self.assertEqual(response.status_code, 200)
+        self.assertQuerySetEqual(
+            response.context['form'].fields['category'].queryset,
+            [self.category],
+            transform=lambda obj: obj,
+        )
 
-        self.assertEqual(response.status_code, 403)
+        ok_resp = self.client.post(
+            reverse('tracker:item_create', args=[self.org1.id]),
+            {
+                'item_name': 'Regular Permitted Item',
+                'category': self.category.id,
+                'issue_date': '2026-05-01',
+                'due_date': '2027-05-01',
+                'currency': 'INR',
+            },
+        )
+        self.assertEqual(ok_resp.status_code, 302)
+        self.assertTrue(
+            RenewalItem.objects.filter(
+                organization=self.org1,
+                item_name='Regular Permitted Item',
+            ).exists()
+        )
+
+        denied_resp = self.client.post(
+            reverse('tracker:item_create', args=[self.org1.id]),
+            {
+                'item_name': 'Unauthorized Permit Item',
+                'category': self.unassigned_category.id,
+                'issue_date': '2026-05-01',
+                'due_date': '2027-05-01',
+                'currency': 'INR',
+            },
+        )
+        self.assertEqual(denied_resp.status_code, 403)
+        self.assertFalse(
+            RenewalItem.objects.filter(
+                organization=self.org1,
+                item_name='Unauthorized Permit Item',
+            ).exists()
+        )
 
     def test_regular_user_can_edit_item(self):
         self.client.force_login(self.regular)
@@ -512,18 +580,26 @@ class RenewalItemViewTests(TestCase):
             ).exists()
         )
 
-    def test_regular_user_cannot_delete_item(self):
+    def test_regular_user_can_delete_permitted_item_but_not_unassigned(self):
         self.client.force_login(self.regular)
 
-        response = self.client.post(
+        denied_resp = self.client.post(
+            reverse(
+                'tracker:item_delete',
+                args=[self.org1.id, self.unassigned_item.pk],
+            )
+        )
+        self.assertEqual(denied_resp.status_code, 403)
+        self.assertTrue(RenewalItem.objects.filter(pk=self.unassigned_item.pk).exists())
+
+        ok_resp = self.client.post(
             reverse(
                 'tracker:item_delete',
                 args=[self.org1.id, self.item.pk],
             )
         )
-
-        self.assertEqual(response.status_code, 403)
-        self.assertTrue(RenewalItem.objects.filter(pk=self.item.pk).exists())
+        self.assertEqual(ok_resp.status_code, 302)
+        self.assertFalse(RenewalItem.objects.filter(pk=self.item.pk).exists())
 
     def test_search_filters_items(self):
         self.client.force_login(self.admin)
@@ -1189,35 +1265,26 @@ class AuditLogExportTests(TestCase):
 
         response = self.client.get(
             reverse(
-                'tracker:audit_log_export_excel_org',
+                'tracker:audit_log_export_csv_org',
                 args=[self.org1.id],
             )
         )
 
         self.assertEqual(response.status_code, 404)
 
-    def test_superuser_can_export_excel(self):
+    def test_superuser_can_export_csv_with_headers_and_rows(self):
         self.client.force_login(self.superuser)
 
         response = self.client.get(
-            reverse('tracker:audit_log_export_excel')
+            reverse('tracker:audit_log_export_csv')
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(
-            'spreadsheetml',
-            response['Content-Type'],
-        )
-
-        workbook = load_workbook(
-            BytesIO(response.content)
-        )
-
-        worksheet = workbook.active
-
-        self.assertEqual(worksheet['A1'].value, 'Date & Time')
-        self.assertEqual(worksheet['B1'].value, 'Organization')
-        self.assertEqual(worksheet.max_row, 3)
+        self.assertIn('text/csv', response['Content-Type'])
+        content = response.content.decode('utf-8-sig')
+        self.assertIn('Date & Time,Organization,User,Action', content)
+        self.assertIn('Created insurance policy', content)
+        self.assertIn('Updated another company category', content)
 
     def test_export_respects_action_filter(self):
         self.client.force_login(self.superuser)
@@ -1232,4 +1299,226 @@ class AuditLogExportTests(TestCase):
         self.assertNotIn(
             b'Updated another company category',
             response.content,
+        )
+
+
+class CategoryPermissionEnforcementTests(TestCase):
+
+    def setUp(self):
+        self.superuser = User.objects.create_user(
+            username='catperm_super',
+            password='Password123!',
+            is_application_superuser=True,
+        )
+        self.admin = User.objects.create_user(
+            username='catperm_admin',
+            password='Password123!',
+        )
+        self.regular_one = User.objects.create_user(
+            username='catperm_reg_one',
+            password='Password123!',
+        )
+        self.viewer_one = User.objects.create_user(
+            username='catperm_view_one',
+            password='Password123!',
+        )
+        self.regular_all = User.objects.create_user(
+            username='catperm_reg_all',
+            password='Password123!',
+        )
+
+        self.org = Organization.objects.create(
+            name='CatPerm Corp',
+            code='CATPERM',
+            created_by=self.superuser,
+        )
+
+        self.cat_a = Category.objects.create(organization=self.org, name='Category A')
+        self.cat_b = Category.objects.create(organization=self.org, name='Category B')
+
+        OrganizationMembership.objects.create(
+            organization=self.org,
+            user=self.admin,
+            role='company_admin',
+            has_all_categories=False,
+        )
+        self.reg_one_mem = OrganizationMembership.objects.create(
+            organization=self.org,
+            user=self.regular_one,
+            role='regular_user',
+            has_all_categories=False,
+        )
+        self.view_one_mem = OrganizationMembership.objects.create(
+            organization=self.org,
+            user=self.viewer_one,
+            role='viewer',
+            has_all_categories=False,
+        )
+        OrganizationMembership.objects.create(
+            organization=self.org,
+            user=self.regular_all,
+            role='regular_user',
+            has_all_categories=True,
+        )
+
+        MembershipCategoryPermission.objects.create(
+            membership=self.reg_one_mem,
+            category=self.cat_a,
+            granted_by=self.admin,
+        )
+        MembershipCategoryPermission.objects.create(
+            membership=self.view_one_mem,
+            category=self.cat_a,
+            granted_by=self.admin,
+        )
+
+        self.item_a = RenewalItem.objects.create(
+            organization=self.org,
+            category=self.cat_a,
+            item_name='Alpha Item',
+            due_date=date(2027, 5, 1),
+            created_by=self.admin,
+        )
+        self.item_b = RenewalItem.objects.create(
+            organization=self.org,
+            category=self.cat_b,
+            item_name='Beta Item',
+            due_date=date(2027, 6, 1),
+            created_by=self.admin,
+        )
+
+    def test_regular_user_with_single_category_restricted_across_tracker(self):
+        self.client.force_login(self.regular_one)
+
+        cat_list_resp = self.client.get(reverse('tracker:category_list', args=[self.org.id]))
+        self.assertEqual(cat_list_resp.status_code, 200)
+        self.assertContains(cat_list_resp, 'Category A')
+        self.assertNotContains(cat_list_resp, 'Category B')
+
+        list_resp = self.client.get(reverse('tracker:item_list', args=[self.org.id]))
+        self.assertEqual(list_resp.status_code, 200)
+        self.assertContains(list_resp, 'Alpha Item')
+        self.assertNotContains(list_resp, 'Beta Item')
+        self.assertQuerySetEqual(
+            list_resp.context['categories'],
+            [self.cat_a],
+            transform=lambda c: c,
+        )
+
+        # Direct query param for unassigned category rejected
+        filter_resp = self.client.get(
+            reverse('tracker:item_list', args=[self.org.id]),
+            {'category': self.cat_b.id},
+        )
+        self.assertEqual(filter_resp.status_code, 403)
+
+        # Direct item detail and activity export blocked
+        self.assertEqual(
+            self.client.get(reverse('tracker:item_detail', args=[self.org.id, self.item_a.pk])).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse('tracker:item_detail', args=[self.org.id, self.item_b.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse('tracker:item_activity_export_excel', args=[self.org.id, self.item_b.pk])).status_code,
+            403,
+        )
+
+        # Direct edit GET/POST blocked for unassigned item and moving item to unassigned category blocked
+        self.assertEqual(
+            self.client.get(reverse('tracker:item_edit', args=[self.org.id, self.item_b.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('tracker:item_edit', args=[self.org.id, self.item_a.pk]),
+                {'item_name': 'Tamper', 'category': self.cat_b.id, 'due_date': '2027-05-01', 'currency': 'INR'},
+            ).status_code,
+            403,
+        )
+        self.item_a.refresh_from_db()
+        self.assertEqual(self.item_a.category_id, self.cat_a.id)
+
+        # Direct renew, cancel, delete blocked on unassigned item
+        self.assertEqual(
+            self.client.get(reverse('tracker:item_renew', args=[self.org.id, self.item_b.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('tracker:item_renew', args=[self.org.id, self.item_a.pk]),
+                {'item_name': 'Renew Tamper', 'category': self.cat_b.id, 'due_date': '2028-05-01', 'currency': 'INR'},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse('tracker:item_cancel', args=[self.org.id, self.item_b.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse('tracker:item_delete', args=[self.org.id, self.item_b.pk])).status_code,
+            403,
+        )
+
+    def test_viewer_with_single_category_is_read_only_and_restricted(self):
+        self.client.force_login(self.viewer_one)
+
+        cat_list_resp = self.client.get(reverse('tracker:category_list', args=[self.org.id]))
+        self.assertContains(cat_list_resp, 'Category A')
+        self.assertNotContains(cat_list_resp, 'Category B')
+
+        list_resp = self.client.get(reverse('tracker:item_list', args=[self.org.id]))
+        self.assertContains(list_resp, 'Alpha Item')
+        self.assertNotContains(list_resp, 'Beta Item')
+
+        self.assertEqual(
+            self.client.get(reverse('tracker:item_list', args=[self.org.id]), {'category': self.cat_b.id}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse('tracker:item_detail', args=[self.org.id, self.item_a.pk])).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse('tracker:item_detail', args=[self.org.id, self.item_b.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse('tracker:item_activity_export_excel', args=[self.org.id, self.item_b.pk])).status_code,
+            403,
+        )
+        # Viewer blocked from mutations even in permitted category
+        self.assertEqual(
+            self.client.get(reverse('tracker:item_create', args=[self.org.id])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(reverse('tracker:item_delete', args=[self.org.id, self.item_a.pk])).status_code,
+            403,
+        )
+
+    def test_regular_user_with_all_categories_company_admin_and_superuser_retain_full_access(self):
+        for privileged_user in (self.regular_all, self.admin, self.superuser):
+            self.client.force_login(privileged_user)
+            list_resp = self.client.get(reverse('tracker:item_list', args=[self.org.id]))
+            self.assertContains(list_resp, 'Alpha Item')
+            self.assertContains(list_resp, 'Beta Item')
+            self.assertEqual(
+                self.client.get(reverse('tracker:item_detail', args=[self.org.id, self.item_b.pk])).status_code,
+                200,
+            )
+
+    def test_category_management_requires_login(self):
+        self.client.logout()
+        self.assertEqual(
+            self.client.get(reverse('tracker:category_management', args=[self.org.id])).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('tracker:update_category_access', args=[self.org.id, self.reg_one_mem.id]),
+            ).status_code,
+            302,
         )

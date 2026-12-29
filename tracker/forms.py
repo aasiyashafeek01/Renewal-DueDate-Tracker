@@ -2,6 +2,7 @@
 from datetime import date
 
 from django import forms
+from django.db import models
 
 from organizations.permissions import (
     can_access_category,
@@ -10,6 +11,7 @@ from organizations.permissions import (
 
 from .models import Category, RenewalItem
 
+from owners.models import Owner
 
 class CategoryForm(forms.ModelForm):
 
@@ -26,12 +28,23 @@ class CategoryForm(forms.ModelForm):
 
 class RenewalItemForm(forms.ModelForm):
 
+    owner = forms.ModelChoiceField(
+        queryset=Owner.objects.none(),
+        required=False,
+        empty_label='Search and select an owner',
+        widget=forms.Select(attrs={
+            'class': 'owner-autocomplete-select',
+            'data-placeholder': 'Type owner name or email...',
+        }),
+        label='Document Level Owner',
+    )
+
     class Meta:
         model = RenewalItem
         fields = [
             'item_name', 'category', 'reference_number',
             'issue_date', 'due_date', 'issuing_authority',
-            'description', 'owner_name', 'owner_email',
+            'description', 'owner',
             'renewal_cost', 'currency',
         ]
 
@@ -65,6 +78,26 @@ class RenewalItemForm(forms.ModelForm):
                 is_active=True,
             ).order_by('name')
 
+        # Only active Owners from this organization can be newly selected.
+        owner_queryset = Owner.objects.filter(
+            organization=organization,
+            is_active=True,
+        )
+
+        # Preserve an existing inactive Owner when editing an old item.
+        if include_inactive and self.instance.owner_id:
+            owner_queryset = Owner.objects.filter(
+                models.Q(
+                    organization=organization,
+                    is_active=True,
+                ) | models.Q(
+                    pk=self.instance.owner_id,
+                    organization=organization,
+                )
+            )
+
+        self.fields['owner'].queryset = owner_queryset.order_by('name')
+
         if not self.instance.pk:
             self.fields['issue_date'].initial = date.today()
 
@@ -79,6 +112,7 @@ class RenewalItemForm(forms.ModelForm):
                 'You do not have permission to access the selected category.'
             )
         return category
+
 
 
 class ExcelImportForm(forms.Form):

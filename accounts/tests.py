@@ -319,9 +319,12 @@ class UserManagementViewTests(TestCase):
     def test_company_admin_can_create_regular_user(self):
         self.client.force_login(self.company_admin)
 
+        data = self.user_data(self.org1, 'regular_user')
+        data['access_scope'] = 'all'
+
         response = self.client.post(
             reverse('accounts:user_create'),
-            self.user_data(self.org1, 'regular_user'),
+            data,
         )
 
         self.assertRedirects(
@@ -336,6 +339,72 @@ class UserManagementViewTests(TestCase):
 
         self.assertEqual(membership.organization, self.org1)
         self.assertEqual(membership.role, 'regular_user')
+        self.assertTrue(membership.has_all_categories)
+
+    def test_company_admin_can_create_regular_user_with_selected_category(self):
+        cat1 = Category.objects.create(organization=self.org1, name='Insurance')
+        Category.objects.create(organization=self.org1, name='Software')
+
+        self.client.force_login(self.company_admin)
+
+        data = self.user_data(self.org1, 'regular_user')
+        data['access_scope'] = 'selected'
+        data['categories'] = [cat1.pk]
+
+        response = self.client.post(
+            reverse('accounts:user_create'),
+            data,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:user_create'),
+            fetch_redirect_response=False,
+        )
+
+        new_user = User.objects.get(email='newemployee@example.com')
+        membership = OrganizationMembership.objects.get(user=new_user, organization=self.org1)
+        self.assertFalse(membership.has_all_categories)
+        self.assertQuerySetEqual(
+            membership.category_permissions.values_list('category_id', flat=True),
+            [cat1.pk],
+        )
+
+    def test_missing_or_invalid_access_scope_rejected_on_user_create(self):
+        self.client.force_login(self.company_admin)
+
+        for bad_scope in (None, '', 'invalid_scope'):
+            data = self.user_data(self.org1, 'regular_user')
+            if bad_scope is not None:
+                data['access_scope'] = bad_scope
+            response = self.client.post(
+                reverse('accounts:user_create'),
+                data,
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('access_scope', response.context['form'].errors)
+            self.assertFalse(
+                User.objects.filter(email='newemployee@example.com').exists()
+            )
+
+    def test_cannot_assign_other_organization_category_on_user_create(self):
+        other_cat = Category.objects.create(organization=self.org2, name='Other Org Cat')
+        self.client.force_login(self.company_admin)
+
+        data = self.user_data(self.org1, 'regular_user')
+        data['access_scope'] = 'selected'
+        data['categories'] = [other_cat.pk]
+
+        response = self.client.post(
+            reverse('accounts:user_create'),
+            data,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('categories', response.context['form'].errors)
+        self.assertFalse(
+            User.objects.filter(email='newemployee@example.com').exists()
+        )
 
     def test_regular_user_cannot_access_user_creation(self):
         self.client.force_login(self.regular_user)
@@ -636,3 +705,53 @@ class ExistingUserMembershipTests(TestCase):
 
         self.assertTrue(membership.has_all_categories)
         self.assertEqual(membership.category_permissions.count(), 0)
+
+    def test_existing_user_missing_or_invalid_access_scope_rejected(self):
+        self.client.force_login(self.company_admin)
+
+        for bad_scope in (None, '', 'bogus'):
+            payload = {
+                'action': 'add',
+                'user_id': 'EXIST001',
+                'organization': self.org2.pk,
+                'role': 'viewer',
+            }
+            if bad_scope is not None:
+                payload['access_scope'] = bad_scope
+
+            response = self.client.post(
+                reverse('accounts:user_add_membership'),
+                payload,
+            )
+
+            self.assertEqual(response.status_code, 200)
+            self.assertFalse(
+                OrganizationMembership.objects.filter(
+                    user=self.existing_user,
+                    organization=self.org2,
+                ).exists()
+            )
+
+    def test_existing_user_cannot_be_assigned_category_from_another_org(self):
+        org1_cat = Category.objects.create(organization=self.org1, name='Org1 Only')
+        self.client.force_login(self.company_admin)
+
+        response = self.client.post(
+            reverse('accounts:user_add_membership'),
+            {
+                'action': 'add',
+                'user_id': 'EXIST001',
+                'organization': self.org2.pk,
+                'role': 'regular_user',
+                'access_scope': 'selected',
+                'categories': [org1_cat.pk],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            OrganizationMembership.objects.filter(
+                user=self.existing_user,
+                organization=self.org2,
+            ).exists()
+        )

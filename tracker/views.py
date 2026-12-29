@@ -9,7 +9,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.dateparse import parse_date
 from django.utils.text import slugify
@@ -27,6 +27,7 @@ from organizations.permissions import (
     get_user_role_display,
     is_company_admin,
 )
+from owners.models import Owner
 
 from .forms import CategoryForm, RenewalItemForm, ExcelImportForm, CategoryAccessForm
 from .models import AuditLog, Category, RenewalHistory, RenewalItem
@@ -864,6 +865,53 @@ def item_activity_export_excel(request, organization_id, pk):
 
     return response
 
+
+@login_required
+def owner_search(request, organization_id):
+    if request.method != 'GET':
+        return JsonResponse(
+            {'error': 'GET requests only.'},
+            status=405,
+        )
+
+    organization = get_object_or_404(
+        get_accessible_organizations(request.user),
+        pk=organization_id,
+    )
+
+    if not can_edit_items(request.user, organization):
+        raise PermissionDenied
+
+    query = request.GET.get('q', '').strip()
+
+    if len(query) < 2:
+        return JsonResponse({'results': []})
+
+    owners = (
+        Owner.objects
+        .filter(
+            organization=organization,
+            is_active=True,
+        )
+        .filter(
+            Q(name__icontains=query)
+            | Q(primary_email__icontains=query)
+        )
+        .order_by('name', 'owner_ref')[:10]
+    )
+
+    return JsonResponse({
+        'results': [
+            {
+                'id': owner.pk,
+                'name': owner.name,
+                'email': owner.primary_email,
+                'owner_ref': owner.owner_ref,
+            }
+            for owner in owners
+        ]
+    })
+
 @login_required
 def item_create(request, organization_id):
     organization = get_object_or_404(
@@ -1078,8 +1126,7 @@ def item_renew(request, organization_id, pk):
         'issue_date': date.today(),
         'issuing_authority': item.issuing_authority,
         'description': item.description,
-        'owner_name': item.owner_name,
-        'owner_email': item.owner_email,
+        'owner': item.owner_id,
         'renewal_cost': item.renewal_cost,
         'currency': item.currency,
     }

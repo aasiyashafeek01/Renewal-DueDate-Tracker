@@ -7,7 +7,11 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from organizations.models import Organization, OrganizationMembership
+from organizations.models import (
+    MembershipCategoryPermission,
+    Organization,
+    OrganizationMembership,
+)
 from tracker.models import Category, RenewalItem
 
 from .services import (
@@ -428,3 +432,194 @@ class ReportsTests(TestCase):
         self.assertIn('Issuing Authority', content)
         self.assertNotIn('Renewal Cost', content)
         self.assertNotIn('500.00', content)
+
+
+class ReportCategoryPermissionTests(TestCase):
+
+    def setUp(self):
+        self.superuser = User.objects.create_user(
+            username='rep_super',
+            password='Password123!',
+            is_application_superuser=True,
+        )
+        self.admin = User.objects.create_user(
+            username='rep_admin',
+            password='Password123!',
+        )
+        self.regular_one = User.objects.create_user(
+            username='rep_reg_one',
+            password='Password123!',
+        )
+        self.viewer_one = User.objects.create_user(
+            username='rep_view_one',
+            password='Password123!',
+        )
+        self.regular_all = User.objects.create_user(
+            username='rep_reg_all',
+            password='Password123!',
+        )
+
+        self.organization = Organization.objects.create(
+            name='Report Perm Co',
+            code='REPPERM',
+        )
+
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.admin,
+            role='company_admin',
+        )
+        reg_mem = OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.regular_one,
+            role='regular_user',
+            has_all_categories=False,
+        )
+        view_mem = OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.viewer_one,
+            role='viewer',
+            has_all_categories=False,
+        )
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.regular_all,
+            role='regular_user',
+            has_all_categories=True,
+        )
+
+        self.cat_allowed = Category.objects.create(organization=self.organization, name='Allowed Software')
+        self.cat_hidden = Category.objects.create(organization=self.organization, name='Hidden Insurance')
+
+        MembershipCategoryPermission.objects.create(membership=reg_mem, category=self.cat_allowed, granted_by=self.admin)
+        MembershipCategoryPermission.objects.create(membership=view_mem, category=self.cat_allowed, granted_by=self.admin)
+
+        self.allowed_item = RenewalItem.objects.create(
+            organization=self.organization,
+            category=self.cat_allowed,
+            item_name='Allowed CRM',
+            due_date=date(2027, 1, 15),
+            renewal_cost=Decimal('100.00'),
+            currency='INR',
+            created_by=self.admin,
+        )
+        self.hidden_item = RenewalItem.objects.create(
+            organization=self.organization,
+            category=self.cat_hidden,
+            item_name='Hidden Policy',
+            due_date=date(2027, 1, 20),
+            renewal_cost=Decimal('900.00'),
+            currency='INR',
+            created_by=self.admin,
+        )
+
+    @patch('reports.services.timezone.localdate')
+    def test_restricted_users_cannot_view_or_export_unassigned_category_in_reports(self, mock_today):
+        mock_today.return_value = date(2026, 12, 11)
+
+        for restricted_user in (self.regular_one, self.viewer_one):
+            self.client.force_login(restricted_user)
+
+            # Upcoming report + export
+            up_resp = self.client.get(
+                reverse('reports:upcoming', args=[self.organization.id]),
+                {'period': 'custom', 'days': 60},
+            )
+            self.assertEqual(up_resp.status_code, 200)
+            self.assertContains(up_resp, 'Allowed CRM')
+            self.assertNotContains(up_resp, 'Hidden Policy')
+            self.assertQuerySetEqual(up_resp.context['categories'], [self.cat_allowed], transform=lambda c: c)
+
+            self.assertEqual(
+                self.client.get(
+                    reverse('reports:upcoming', args=[self.organization.id]),
+                    {'period': 'custom', 'days': 60, 'category_id': self.cat_hidden.id},
+                ).status_code,
+                403,
+            )
+
+            up_csv = self.client.get(
+                reverse('reports:export_upcoming', args=[self.organization.id]),
+                {'period': 'custom', 'days': 60},
+            ).content.decode('utf-8-sig')
+            self.assertIn('Allowed CRM', up_csv)
+            self.assertNotIn('Hidden Policy', up_csv)
+            self.assertEqual(
+                self.client.get(
+                    reverse('reports:export_upcoming', args=[self.organization.id]),
+                    {'period': 'custom', 'days': 60, 'category_id': self.cat_hidden.id},
+                ).status_code,
+                403,
+            )
+
+            # Financial report + export (totals must exclude hidden category)
+            fin_resp = self.client.get(reverse('reports:financial', args=[self.organization.id]))
+            self.assertEqual(fin_resp.status_code, 200)
+            self.assertContains(fin_resp, 'Allowed CRM')
+            self.assertNotContains(fin_resp, 'Hidden Policy')
+            self.assertEqual(fin_resp.context['grand_totals'], {'INR': Decimal('100.00')})
+
+            self.assertEqual(
+                self.client.get(
+                    reverse('reports:financial', args=[self.organization.id]),
+                    {'category_id': self.cat_hidden.id},
+                ).status_code,
+                403,
+            )
+
+            fin_csv = self.client.get(
+                reverse('reports:export_financial', args=[self.organization.id])
+            ).content.decode('utf-8-sig')
+            self.assertIn('Allowed CRM', fin_csv)
+            self.assertNotIn('Hidden Policy', fin_csv)
+            self.assertNotIn('900.00', fin_csv)
+            self.assertEqual(
+                self.client.get(
+                    reverse('reports:export_financial', args=[self.organization.id]),
+                    {'category_id': self.cat_hidden.id},
+                ).status_code,
+                403,
+            )
+
+            # HR Expiry report + export
+            hr_resp = self.client.get(
+                reverse('reports:hr_expiry', args=[self.organization.id]),
+                {'days': 60},
+            )
+            self.assertEqual(hr_resp.status_code, 200)
+            self.assertContains(hr_resp, 'Allowed CRM')
+            self.assertNotContains(hr_resp, 'Hidden Policy')
+            self.assertEqual(
+                self.client.get(
+                    reverse('reports:hr_expiry', args=[self.organization.id]),
+                    {'days': 60, 'category_id': self.cat_hidden.id},
+                ).status_code,
+                403,
+            )
+            hr_csv = self.client.get(
+                reverse('reports:export_hr_expiry', args=[self.organization.id]),
+                {'days': 60},
+            ).content.decode('utf-8-sig')
+            self.assertIn('Allowed CRM', hr_csv)
+            self.assertNotIn('Hidden Policy', hr_csv)
+
+    @patch('reports.services.timezone.localdate')
+    def test_report_services_enforce_user_categories_and_privileged_roles_see_all(self, mock_today):
+        mock_today.return_value = date(2026, 12, 11)
+
+        self.assertEqual(
+            list(get_upcoming_renewals(self.organization, days=60, user=self.regular_one)),
+            [self.allowed_item],
+        )
+        self.assertEqual(
+            list(get_hr_expiry_report(self.organization, days=60, user=self.viewer_one)),
+            [self.allowed_item],
+        )
+        fin_summary = get_finance_cost_summary(self.organization, user=self.regular_one)
+        self.assertEqual(fin_summary['grand_totals'], {'INR': Decimal('100.00')})
+
+        for full_user in (self.regular_all, self.admin, self.superuser):
+            self.client.force_login(full_user)
+            fin_resp = self.client.get(reverse('reports:financial', args=[self.organization.id]))
+            self.assertEqual(fin_resp.status_code, 200)
+            self.assertEqual(fin_resp.context['grand_totals'], {'INR': Decimal('1000.00')})

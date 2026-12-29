@@ -62,15 +62,12 @@ def _get_category_id(request, organization):
     except (TypeError, ValueError):
         return None
 
-    category = Category.objects.filter(
-        pk=category_id,
-        organization=organization,
-        is_active=True,
-    ).first()
+    category = Category.objects.filter(pk=category_id).first()
     if category is not None:
         if not can_access_category(request.user, organization, category):
             raise PermissionDenied
-        return category_id
+        if category.is_active:
+            return category_id
     return None
 
 
@@ -190,7 +187,7 @@ def _due_report_filters(request, organization):
 
 def _cost_report_filters(request, organization):
     allowed_periods = {'next_7_days', 'this_month', 'next_month','this_year', 'custom'}
-    period = request.GET.get('period', 'this_month')
+    period = request.GET.get('period', 'next_month')
     if period not in allowed_periods:
         period = 'next_month'
 

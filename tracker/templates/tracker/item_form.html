@@ -1,5 +1,7 @@
 
 {% extends 'base.html' %}
+{% load static %}
+
 {% block title %}{{ title }} | Renewal & DueDate Tracker{% endblock %}
 
 {% block content %}
@@ -29,33 +31,107 @@
             {% endif %}
 
             <div class="form-fields-grid">
+
                 {% for field in form %}
-                    <div class="form-field {% if field.name == 'description' %}form-field-full{% endif %}">
-                        {{ field.label_tag }}
 
-                        {{ field }}
+                    {% if field.name == 'owner' %}
 
-                        {% if field.help_text %}
-                            <small class="field-help">{{ field.help_text }}</small>
-                        {% endif %}
+                        <div class="form-field">
+                            <label for="owner-search">{{ field.label }}</label>
 
-                        {% if field.errors %}
-                            <div class="field-errors">
-                                {% for error in field.errors %}
-                                    <span>{{ error }}</span>
-                                {% endfor %}
+                            <div
+                                class="owner-autocomplete"
+                                data-search-url="{% url 'tracker:owner_search' organization.id %}"
+                            >
+                                <input
+                                    type="text"
+                                    id="owner-search"
+                                    class="owner-autocomplete-input"
+                                    placeholder="Search owner..."
+                                    autocomplete="off"
+                                    role="combobox"
+                                    aria-autocomplete="list"
+                                    aria-expanded="false"
+                                    aria-controls="owner-suggestions"
+                                >
+
+                                {{ field }}
+
+                                <div
+                                    id="owner-suggestions"
+                                    class="owner-suggestions"
+                                    role="listbox"
+                                    hidden
+                                ></div>
                             </div>
-                        {% endif %}
-                    </div>
+
+                            {% if field.help_text %}
+                                <small class="field-help">{{ field.help_text }}</small>
+                            {% endif %}
+
+                            {% if field.errors %}
+                                <div class="field-errors">
+                                    {% for error in field.errors %}
+                                        <span>{{ error }}</span>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="form-field owner-email-field">
+                            <label for="owner-email-display">Owner Email</label>
+
+                            <input
+                                type="email"
+                                id="owner-email-display"
+                                class="owner-email-display"
+                                placeholder="Owner email address"
+                                readonly
+                            >
+                        </div>
+
+                    {% else %}
+
+                        <div class="form-field {% if field.name == 'description' %}form-field-full{% endif %}">
+                            {{ field.label_tag }}
+                            {{ field }}
+
+                            {% if field.help_text %}
+                                <small class="field-help">{{ field.help_text }}</small>
+                            {% endif %}
+
+                            {% if field.errors %}
+                                <div class="field-errors">
+                                    {% for error in field.errors %}
+                                        <span>{{ error }}</span>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+
+                    {% endif %}
+
                 {% endfor %}
+
             </div>
 
             <div class="form-actions">
-                <button type="submit" class="primary-action">Save Item</button>
-                <a href="{% url 'tracker:item_list' organization.id %}"
-                   class="secondary-action">Cancel</a>
+                <button type="submit" class="primary-action">
+                    Save Item
+                </button>
+
+                <a
+                    href="{% url 'tracker:item_list' organization.id %}"
+                    class="secondary-action"
+                >
+                    Cancel
+                </a>
             </div>
         </form>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/owner-autocomplete.js' %}"></script>
 {% endblock %}

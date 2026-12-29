@@ -37,6 +37,7 @@ from .models import CategoryOwner, OrganizationOwner, Owner, OwnerType
 
 from .services import (
     _ensure_contact_and_preference,
+    add_category_owner,
     sync_organization_owners,
     sync_category_owners,
     sync_owner_updates_to_notifications,

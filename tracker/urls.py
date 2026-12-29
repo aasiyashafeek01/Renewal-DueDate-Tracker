@@ -101,4 +101,9 @@ urlpatterns = [
         views.update_category_access,
         name='update_category_access',
     ),
+    path(
+        'organizations/<int:organization_id>/owners/search/',
+        views.owner_search,
+        name='owner_search',
+    ),
 ]
