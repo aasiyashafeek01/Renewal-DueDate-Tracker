@@ -1,4 +1,3 @@
-
 {% extends 'base.html' %}
 
 {% block title %}Renewal Items | {{ organization.name }}{% endblock %}
@@ -11,83 +10,98 @@
         <p>Manage and monitor renewals for {{ organization.name }}.</p>
     </div>
 
-    {% if can_manage %}
-        <div class="items-header-actions">
-            <a href="{% url 'tracker:item_import' organization.id %}" class="secondary-action">
-                Import from Excel
-            </a>
-            <a href="{% url 'tracker:item_create' organization.id %}" class="primary-action">
-                + Add Renewal Item
-            </a>
-        </div>
+    {% if can_manage or can_edit %}
+    <div class="items-header-actions">
+        {% if can_manage %}
+        <a href="{% url 'tracker:item_import' organization.id %}" class="secondary-action">
+            Import from Excel
+        </a>
+        {% endif %}
+        {% if can_edit %}
+        <a href="{% url 'tracker:item_create' organization.id %}" class="primary-action">
+            + Add Renewal Item
+        </a>
+        {% endif %}
+    </div>
     {% endif %}
 </div>
 
 <div class="items-toolbar">
     <div class="toolbar-links">
         {% if can_manage %}
-            <a href="{% url 'notifications:notification_settings' organization.id %}">
-                Notification Settings
-            </a>
+        <a href="{% url 'notifications:notification_settings' organization.id %}">
+            Notification Settings
+        </a>
         {% endif %}
     </div>
 </div>
 
-<!-- Search and filters -->
 
 <div class="filter-panel">
-    <div class="filter-heading">
-        <h2>Search & Filter</h2>
-        <a href="{% url 'tracker:item_list' organization.id %}" class="clear-filter">
-            Clear filters
-        </a>
-    </div>
-
     <form method="get" class="item-filter-form">
+
         <div class="filter-field search-field">
-            <label for="item-search">Search items</label>
+            <label for="item-search">Search</label>
             <input
-                type="text"
-                id="item-search"
-                name="q"
-                value="{{ search }}"
-                placeholder="Search by item name or reference..."
+                    type="text"
+                    id="item-search"
+                    name="q"
+                    value="{{ search }}"
+                    placeholder="Item, reference, due date or owner..."
             >
         </div>
 
         <div class="filter-field">
-            <label for="category-filter">Category</label>
-            <select id="category-filter" name="category">
-                <option value="">All categories</option>
-                {% for category in categories %}
-                    <option value="{{ category.id }}"
-                        {% if selected_category == category.id|stringformat:"s" %}selected{% endif %}>
-                        {{ category.name }}
-                    </option>
-                {% endfor %}
-            </select>
-        </div>
+    <label for="category-filter">Category</label>
+    <select id="category-filter" name="category">
+        <option value="">All Categories</option>
+        {% for category in categories %}
+            <option value="{{ category.id }}" {% if selected_category == category.id|stringformat:"s" %}selected{% endif %}>{{ category.name }}</option>
+        {% endfor %}
+    </select>
+</div>
 
         <div class="filter-field">
             <label for="status-filter">Status</label>
             <select id="status-filter" name="status">
-                <option value="">All statuses</option>
+                <option value="">All Statuses</option>
                 {% for value, label in status_choices %}
-                    <option value="{{ value }}"
-                        {% if selected_status == value %}selected{% endif %}>
+                    <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>
                         {{ label }}
                     </option>
                 {% endfor %}
             </select>
         </div>
 
-        <div class="filter-submit">
-            <button type="submit">Apply Filters</button>
+        <div class="filter-field">
+            <label for="due-period-filter">Due Date</label>
+            <select id="due-period-filter" name="due_period">
+                <option value="">All Dates</option>
+                <option value="today" {% if selected_due_period == 'today' %}selected{% endif %}>Due Today</option>
+                <option value="this_week" {% if selected_due_period == 'this_week' %}selected{% endif %}>Due This Week</option>
+                <option value="this_month" {% if selected_due_period == 'this_month' %}selected{% endif %}>Due This Month</option>
+                <option value="next_month" {% if selected_due_period == 'next_month' %}selected{% endif %}>Due Next Month</option>
+                <option value="overdue" {% if selected_due_period == 'overdue' %}selected{% endif %}>Overdue</option>
+                <option value="custom" {% if selected_due_period == 'custom' %}selected{% endif %}>Custom Range</option>            </select>
         </div>
+
+        <div class="filter-field custom-date-field">
+            <label for="date-from">From</label>
+            <input type="date" id="date-from" name="date_from" value="{{ date_from }}">
+        </div>
+
+        <div class="filter-field custom-date-field">
+            <label for="date-to">To</label>
+            <input type="date" id="date-to" name="date_to" value="{{ date_to }}">
+        </div>
+
+        <div class="filter-actions">
+            <button type="submit" class="filter-apply-button">Apply</button>
+            <a href="{% url 'tracker:item_list' organization.id %}" class="clear-filter">Clear</a>
+        </div>
+
     </form>
 </div>
-
-<!-- Items table -->
 
 <div class="items-table-panel">
     <div class="items-table-heading">
@@ -96,78 +110,127 @@
     </div>
 
     {% if items %}
-        <div class="table-scroll">
-            <table class="items-table">
-                <thead>
-                    <tr>
-                        <th>Item Name</th>
-                        <th>Category</th>
-                        <th>Reference</th>
-                        <th>Due Date</th>
-                        <th>Owner</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
+    <div class="table-scroll">
+        <table class="items-table">
+            <thead>
+            <tr>
+                <th>Item Name</th>
+                <th>Category</th>
+                <th>Reference Number</th>
+                <th>Due Date</th>
+                <th>Owner</th>
+                <th>Created By</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+            </thead>
 
-                <tbody>
-                    {% for item in items %}
-                        <tr>
-                            <td class="item-name-cell">
-                                {{ item.item_name }}
-                            </td>
+            <tbody>
+            {% for item in items %}
+            <tr>
+                <td class="item-name-cell">{{ item.item_name }}</td>
+                <td>{{ item.category.name }}</td>
+                <td>{{ item.reference_number|default:"-" }}</td>
+                <td class="due-date-cell">{{ item.due_date|date:"d M Y" }}</td>
+                <td>{{ item.owner_name|default:"-" }}</td>
+                <td>
+                    {% if item.created_by %}
+                    {{ item.created_by.get_full_name|default:item.created_by.email }}
+                    {% else %}
+                    -
+                    {% endif %}
+                </td>
 
-                            <td>{{ item.category.name }}</td>
-
-                            <td>{{ item.reference_number|default:"-" }}</td>
-
-                            <td class="due-date-cell">
-                                {{ item.due_date|date:"d M Y" }}
-                            </td>
-
-                            <td>{{ item.owner_name|default:"-" }}</td>
-
-                            <td>
+                <td>
                                 <span class="status-badge status-{{ item.status|lower }}">
                                     {{ item.get_status_display }}
                                 </span>
-                            </td>
+                </td>
 
-                            <td>
-                                <div class="item-actions">
-                                    <a href="{% url 'tracker:item_detail' organization.id item.pk %}">
-                                        View
-                                    </a>
+                <td>
+                    <div class="item-actions">
+                        <a href="{% url 'tracker:item_detail' organization.id item.pk %}">View</a>
 
-                                    {% if can_edit %}
-                                        <a href="{% url 'tracker:item_edit' organization.id item.pk %}">
-                                            Edit
-                                        </a>
-                                    {% endif %}
+                        {% if can_edit %}
+                        <a href="{% url 'tracker:item_edit' organization.id item.pk %}">Edit</a>
+                        {% endif %}
 
-                                    {% if can_manage %}
-                                        <form method="post"
-                                              action="{% url 'tracker:item_delete' organization.id item.pk %}"
-                                              onsubmit="return confirm('Delete this item?');">
-                                            {% csrf_token %}
-                                            <button type="submit" class="delete-action">
-                                                Delete
-                                            </button>
-                                        </form>
-                                    {% endif %}
-                                </div>
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+                        {% if can_manage %}
+                        <form method="post"
+                              action="{% url 'tracker:item_delete' organization.id item.pk %}"
+                              onsubmit="return confirm('Delete this item?');">
+                            {% csrf_token %}
+                            <button type="submit" class="delete-action">Delete</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
     {% else %}
-        <div class="items-empty-state">
-            <h3>No renewal items found</h3>
-            <p>Try changing your search or filter criteria.</p>
-        </div>
+    <div class="items-empty-state">
+        <h3>No renewal items found</h3>
+        <p>Try changing your search or filter criteria.</p>
+    </div>
     {% endif %}
 </div>
+
+<style>
+    .filter-actions button,
+    .filter-actions a {
+        height: 38px;
+        min-width: 72px;
+        padding: 0 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1;
+        cursor: pointer;
+        text-decoration: none;
+        margin: 0;
+    }
+
+    .filter-apply-button {
+        background: var(--primary-color);
+        color: #f6e9e9;
+        border: 1px solid var(--primary-color);
+    }
+
+    .filter-actions .clear-filter {
+        background: #fff;
+        color: #374151;
+        border: 1px solid #d1d5db;
+    }
+
+    .filter-actions .clear-filter:hover {
+        background: #f9fafb;
+        border-color: #9ca3af;
+    }
+</style>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const duePeriod = document.getElementById('due-period-filter');
+        const customDateFields = document.querySelectorAll('.custom-date-field');
+
+        function toggleCustomDates() {
+            const show = duePeriod.value === 'custom';
+
+            customDateFields.forEach(function (field) {
+                field.style.display = show ? '' : 'none';
+            });
+        }
+
+        duePeriod.addEventListener('change', toggleCustomDates);
+        toggleCustomDates();
+    });
+</script>
 
 {% endblock %}

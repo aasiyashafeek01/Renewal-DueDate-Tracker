@@ -2084,6 +2084,10 @@ class NotificationCommandIntegrationTests(TestCase):
             code='EXC',
             created_by=user,
         )
+        NotificationSchedule.objects.create(
+            organization=org,
+            digest_time=time(0, 0),
+        )
         category = Category.objects.create(
             organization=org,
             name='Insurance',
@@ -2128,5 +2132,3 @@ class NotificationCommandIntegrationTests(TestCase):
             ['external-owner@example.com'],
         )
         self.assertIn('External Owner Insurance', mail.outbox[0].body)
-
-

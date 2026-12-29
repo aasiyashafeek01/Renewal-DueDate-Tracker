@@ -2152,6 +2152,82 @@ td {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 20px;
 }
+.report-secondary-text {
+    margin-top: 4px;
+    color: #7b8495;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.report-filter-form {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 12px;
+    width: 100%;
+}
+
+.report-filter-field {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.report-filter-field label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.report-filter-field input,
+.report-filter-field select {
+    width: 100%;
+    min-width: 0;
+    height: 38px;
+    padding: 6px 9px;
+    font-size: 12px;
+}
+
+.report-filter-submit {
+    flex: 0 0 auto;
+}
+
+.report-filter-submit button {
+    height: 38px;
+    padding: 0 14px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+@media (max-width: 1000px) {
+    .report-filter-form {
+        flex-wrap: wrap;
+    }
+
+    .report-filter-field {
+        flex: 1 1 180px;
+    }
+}
+
+@media (max-width: 600px) {
+    .report-filter-field {
+        flex: 1 1 100%;
+    }
+
+    .report-filter-submit {
+        width: 100%;
+    }
+
+    .report-filter-submit button {
+        width: 100%;
+    }
+}
+
+@media (max-width: 420px) {
+    .report-filter-field {
+        flex-basis: 100%;
+    }
+}
 
 .report-card,
 .report-filter-panel,
@@ -2767,6 +2843,116 @@ td {
     font-size: 13px;
     font-weight: 600;
     text-decoration: none;
+}
+
+.category-owner-group {
+    margin-top: 24px;
+}
+
+.category-owner-group + .category-owner-group {
+    padding-top: 24px;
+    border-top: 1px solid var(--border-color, #e5e7eb);
+}
+
+/* Company-level Owners actions */
+
+.company-owner-actions-cell {
+    min-width: 220px;
+}
+
+.company-owner-actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    white-space: nowrap;
+}
+
+.company-owner-actions form {
+    margin: 0;
+}
+
+.remove-assignment-action {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--text-secondary);
+    text-decoration: underline;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+}
+
+.remove-assignment-action:hover {
+    color: var(--danger-color);
+}
+
+
+.filter-panel {
+    padding: 16px 18px;
+}
+
+.item-filter-form {
+    display: grid;
+    grid-template-columns: minmax(180px, 1.7fr) repeat(3, minmax(125px, 1fr)) repeat(2, minmax(125px, 0.9fr)) auto;
+    align-items: end;
+    gap: 12px;
+}
+
+.filter-field {
+    min-width: 0;
+}
+
+.filter-field label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.filter-field input,
+.filter-field select {
+    width: 100%;
+    min-width: 0;
+    height: 38px;
+    padding: 0 9px;
+    font-size: 13px;
+    box-sizing: border-box;
+}
+
+.filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+
+.custom-date-field {
+    display: none;
+}
+
+@media (max-width: 1100px) {
+    .item-filter-form {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .search-field {
+        grid-column: span 2;
+    }
+}
+
+@media (max-width: 650px) {
+    .item-filter-form {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .search-field {
+        grid-column: span 2;
+    }
+
+    .filter-actions {
+        grid-column: span 2;
+    }
 }
 
 

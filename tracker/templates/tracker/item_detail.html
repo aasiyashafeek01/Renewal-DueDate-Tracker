@@ -1,57 +1,88 @@
 
 {% extends 'base.html' %}
+
 {% block title %}{{ item.item_name }} | Item Details{% endblock %}
 
 {% block content %}
+
 <div class="detail-page">
 
+    <!-- PAGE HEADING -->
     <div class="detail-heading">
         <div>
-            <a href="{% url 'tracker:item_list' organization.id %}" class="back-link">← Back to Items</a>
+            <a href="{% url 'tracker:item_list' organization.id %}" class="back-link">
+                ← Back to Items
+            </a>
             <h1>{{ item.item_name }}</h1>
             <p>{{ organization.name }} · {{ item.category.name }}</p>
         </div>
+
         <span class="status-badge status-{{ item.status|lower }}">
             {{ item.get_status_display }}
         </span>
     </div>
 
 
-
+    <!-- 1. ITEM INFORMATION -->
     <section class="detail-panel">
+
         <div class="detail-section-heading">
             <h2>Item Information</h2>
         </div>
 
         <div class="detail-grid">
+
+            <div class="detail-field">
+                <label>Item Name</label>
+                <p>{{ item.item_name }}</p>
+            </div>
+
             <div class="detail-field">
                 <label>Reference Number</label>
                 <p>{{ item.reference_number|default:"-" }}</p>
             </div>
+
             <div class="detail-field">
                 <label>Category</label>
                 <p>{{ item.category.name }}</p>
             </div>
+
             <div class="detail-field">
                 <label>Issue Date</label>
                 <p>{{ item.issue_date|date:"d M Y"|default:"-" }}</p>
             </div>
+
             <div class="detail-field">
                 <label>Due Date</label>
-                <p>{{ item.due_date|date:"d M Y" }}</p>
+                <p>{{ item.due_date|date:"d M Y"|default:"-" }}</p>
             </div>
+
             <div class="detail-field">
                 <label>Issuing Authority</label>
                 <p>{{ item.issuing_authority|default:"-" }}</p>
             </div>
+
             <div class="detail-field">
                 <label>Owner</label>
                 <p>{{ item.owner_name|default:"-" }}</p>
             </div>
+
+            <div class="detail-field">
+                <label>Owner Reference</label>
+                <p>
+                    {% if item.owner %}
+                        {{ item.owner.owner_ref|default:"-" }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </p>
+            </div>
+
             <div class="detail-field">
                 <label>Owner Email</label>
                 <p>{{ item.owner_email|default:"-" }}</p>
             </div>
+
             <div class="detail-field">
                 <label>Renewal Cost</label>
                 <p>
@@ -62,151 +93,819 @@
                     {% endif %}
                 </p>
             </div>
+
+            <div class="detail-field">
+                <label>Current Status</label>
+                <p>{{ item.get_status_display }}</p>
+            </div>
+
+            <div class="detail-field">
+                <label>Created By</label>
+                <p>
+                    {% if item.created_by %}
+                        {{ item.created_by }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </p>
+            </div>
+
             <div class="detail-field full-width">
                 <label>Description</label>
                 <p>{{ item.description|default:"-"|linebreaksbr }}</p>
             </div>
+
         </div>
     </section>
+
+
+ <!-- COMPACT ITEM ACTIONS -->
+{% if can_edit or can_manage %}
+<div class="detail-actions-compact">
 
     {% if can_edit %}
+
         {% if item.status == 'active' or item.status == 'expired' %}
-            <section class="detail-actions">
+
+            {% if not next_versions %}
                 <a href="{% url 'tracker:item_renew' organization.id item.pk %}"
-                   class="detail-button primary-action">Renew Item</a>
+                   class="detail-button primary-action">
+                    Renew
+                </a>
+            {% endif %}
 
-                <form method="post"
-                      action="{% url 'tracker:item_cancel' organization.id item.pk %}"
-                      onsubmit="return confirm('Cancel this item?');">
-                    {% csrf_token %}
-                    <button type="submit" class="detail-button warning-action">
-                        Cancel Item
-                    </button>
-                </form>
-            </section>
+            <form method="post"
+                  action="{% url 'tracker:item_cancel' organization.id item.pk %}"
+                  onsubmit="return confirm('Cancel this item?');">
+                {% csrf_token %}
+                <button type="submit" class="detail-button warning-action">
+                    Cancel
+                </button>
+            </form>
+
         {% endif %}
+
+        <a href="{% url 'tracker:item_edit' organization.id item.pk %}"
+           class="detail-button secondary-action">
+            Edit
+        </a>
+
+        <form method="post"
+              action="{% url 'tracker:item_delete' organization.id item.pk %}"
+              onsubmit="return confirm('Delete this item?');">
+            {% csrf_token %}
+            <button type="submit" class="detail-button delete-action">
+                Delete
+            </button>
+        </form>
+
     {% endif %}
 
-    {% if can_edit or can_manage %}
-        <section class="detail-actions">
-            {% if can_edit %}
-                <a href="{% url 'tracker:item_edit' organization.id item.pk %}"
-                   class="detail-button secondary-action">Edit Item</a>
-            {% endif %}
+</div>
+{% endif %}
 
-            {% if can_manage %}
-                <form method="post"
-                      action="{% url 'tracker:item_delete' organization.id item.pk %}"
-                      onsubmit="return confirm('Delete this item?');">
-                    {% csrf_token %}
-                    <button type="submit" class="detail-button delete-action">
-                        Delete Item
-                    </button>
-                </form>
-            {% endif %}
-        </section>
-    {% endif %}
 
-    <section class="detail-panel">
-        <div class="detail-section-heading">
-            <h2>Renewal History</h2>
+<!-- LAST RENEWAL -->
+<section class="detail-section">
+    <h2>Last Renewal</h2>
+
+    {% if item.previous_version %}
+        <!-- CASE 2: This item was created through a renewal -->
+        <div class="detail-grid">
+            <div class="detail-field">
+                <span class="detail-label">Renewed From</span>
+                <span class="detail-value">
+                    {{ item.previous_version.item_name }}
+                </span>
+            </div>
+
+            <div class="detail-field">
+                <span class="detail-label">Previous Due Date</span>
+                <span class="detail-value">
+                    {{ item.previous_version.due_date|date:"d M Y" }}
+                </span>
+            </div>
+
+            <div class="detail-field">
+                <span class="detail-label">Previous Record: </span>
+                <span class="detail-value">
+                    <a href="{% url 'tracker:item_detail' organization.id item.previous_version.pk %}">
+                        View previous item →
+                    </a>
+                </span>
+            </div>
         </div>
 
-        {% for history in renewal_history %}
-            <div class="history-entry">
-                <div class="history-heading">
-                    <strong>{{ history.get_action_display }}</strong>
-                    <span>{{ history.renewed_at|date:"d M Y, h:i A" }}</span>
-                </div>
-
-                <div class="history-grid">
-                    <p><label>Previous Due Date</label><br>
-                        {{ history.previous_due_date|date:"d M Y"|default:"-" }}</p>
-
-                    {% if history.renewed_to %}
-                        <p><label>Renewed To</label><br>
-                            <a href="{% url 'tracker:item_detail' organization.id history.renewed_to.pk %}">
-                                {{ history.renewed_to.item_name }}
-                            </a>
-                            (Due: {{ history.renewed_to.due_date|date:"d M Y" }})
-                        </p>
-                    {% endif %}
-
-                    {% if history.notes %}
-                        <p class="history-notes"><label>Notes</label><br>
-                            {{ history.notes|linebreaksbr }}</p>
-                    {% endif %}
-                </div>
+    {% elif last_renewal %}
+        <!-- CASE 1: This item was renewed into another record -->
+        <div class="detail-grid">
+            <div class="detail-field">
+                <span class="detail-label">Renewed At</span>
+                <span class="detail-value">
+                    {{ last_renewal.renewed_at|date:"d M Y, h:i A" }}
+                </span>
             </div>
-        {% empty %}
-            <div class="detail-empty">No renewal history available.</div>
-        {% endfor %}
 
-        {% if next_versions %}
-            <div class="previous-records">
-                <h3>Previous Record Links</h3>
-                {% for version in next_versions %}
-                    <p>
-                        <a href="{% url 'tracker:item_detail' organization.id version.pk %}">
-                            {{ version.item_name }} — Due {{ version.due_date|date:"d M Y" }}
+            <div class="detail-field">
+                <span class="detail-label">Renewed By</span>
+                <span class="detail-value">
+                    {{ last_renewal.renewed_by|default:"—" }}
+                </span>
+            </div>
+
+            {% if last_renewal.renewed_to %}
+                <div class="detail-field">
+                    <span class="detail-label">Renewed Into</span>
+                    <span class="detail-value">
+                        {{ last_renewal.renewed_to.item_name }}
+                    </span>
+                </div>
+
+                <div class="detail-field">
+                    <span class="detail-label">New Record:</span>
+                    <span class="detail-value">
+                        <a href="{% url 'tracker:item_detail' organization.id last_renewal.renewed_to.pk %}">
+                            View renewed item →
                         </a>
-                    </p>
-                {% endfor %}
-            </div>
-        {% endif %}
-    </section>
+                    </span>
+                </div>
+            {% endif %}
+        </div>
 
+    {% else %}
+        <!-- CASE 3: Never renewed -->
+        <p>This item has not been renewed yet.</p>
+    {% endif %}
+</section>
+
+    <!-- 4. ATTACHED DOCUMENTS -->
     <section class="detail-panel">
+
         <div class="detail-section-heading">
             <h2>Attached Documents</h2>
         </div>
 
         {% for document in item.documents.all %}
+
             <div class="document-row">
+
                 <div class="document-info">
                     <strong>{{ document.original_filename }}</strong>
                     <span>{{ document.file_size|filesizeformat }}</span>
                 </div>
 
                 <div class="document-actions">
+
                     <a href="{% url 'documents:document_download' organization.id document.id %}"
-                       class="detail-button secondary-action">Download</a>
+                       class="detail-button secondary-action">
+                        Download
+                    </a>
 
                     {% if can_edit %}
                         <form method="post"
                               action="{% url 'documents:document_delete' organization.id document.id %}"
                               onsubmit="return confirm('Delete this document?');">
                             {% csrf_token %}
-                            <button type="submit" class="detail-button delete-action">
+                            <button type="submit"
+                                    class="detail-button delete-action">
                                 Delete
                             </button>
                         </form>
                     {% endif %}
+
                 </div>
+
             </div>
+
         {% empty %}
-            <div class="detail-empty">No documents uploaded yet.</div>
+
+            <div class="detail-empty">
+                No documents uploaded yet.
+            </div>
+
         {% endfor %}
 
+
         {% if can_edit %}
+
             <div class="upload-section">
+
                 <h3>Upload Documents</h3>
+
                 <form method="post"
                       enctype="multipart/form-data"
                       action="{% url 'documents:document_upload' organization.id item.pk %}">
+
                     {% csrf_token %}
+
                     <input type="file"
                            name="files"
                            accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.bmp,.tif,.tiff"
                            multiple
                            required>
+
                     <button type="submit" class="detail-button primary-action">
                         Upload Documents
                     </button>
+
                 </form>
+
             </div>
+
         {% endif %}
+
+    </section>
+
+
+    <!-- 5. ACTIVITY HISTORY -->
+    <section class="detail-panel">
+
+        <div class="detail-section-heading">
+            <h2>Activity History</h2>
+        </div>
+
+
+        <!-- ACTIVITY FILTERS -->
+        <form method="get" class="activity-filter-form">
+
+            <div class="filter-group">
+                <label for="activity_type">Activity Type</label>
+
+                <select name="activity_type" id="activity_type">
+                    <option value="">All Activities</option>
+
+                    {% for value, label in activity_action_choices %}
+                        <option value="{{ value }}"
+                            {% if selected_activity_type == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+
+            <div class="filter-group">
+                <label for="date_period">Date Period</label>
+
+                <select name="date_period" id="date_period">
+                    <option value="">All Dates</option>
+                    <option value="today"
+                        {% if selected_date_period == 'today' %}selected{% endif %}>
+                        Today
+                    </option>
+                    <option value="this_week"
+                        {% if selected_date_period == 'this_week' %}selected{% endif %}>
+                        This Week
+                    </option>
+                    <option value="this_month"
+                        {% if selected_date_period == 'this_month' %}selected{% endif %}>
+                        This Month
+                    </option>
+                    <option value="custom"
+                        {% if selected_date_period == 'custom' %}selected{% endif %}>
+                        Custom Date Range
+                    </option>
+                </select>
+            </div>
+
+
+            <div class="filter-group custom-date-field">
+                <label for="date_from">From</label>
+                <input type="date"
+                       id="date_from"
+                       name="date_from"
+                       value="{{ activity_date_from }}">
+            </div>
+
+
+            <div class="filter-group custom-date-field">
+                <label for="date_to">To</label>
+                <input type="date"
+                       id="date_to"
+                       name="date_to"
+                       value="{{ activity_date_to }}">
+            </div>
+
+
+            <div class="filter-group">
+                <label for="sort_by">Sort By</label>
+
+                <select name="sort_by" id="sort_by">
+                    <option value="latest"
+                        {% if selected_sort_by == 'latest' or not selected_sort_by %}selected{% endif %}>
+                        Latest First
+                    </option>
+                    <option value="earliest"
+                        {% if selected_sort_by == 'earliest' %}selected{% endif %}>
+                        Earliest First
+                    </option>
+                </select>
+            </div>
+
+
+            <div class="filter-actions">
+
+    <button type="submit" class="detail-button primary-action">
+        Apply
+    </button>
+
+    <a href="{% url 'tracker:item_detail' organization.id item.pk %}"
+       class="detail-button secondary-action">
+        Clear
+    </a>
+
+    <button type="submit"
+            class="detail-button primary-action"
+            formaction="{% url 'tracker:item_activity_export_excel' organization.id item.pk %}"
+            formmethod="get">
+        Export Excel
+    </button>
+
+</div>
+
+        </form>
+
+
+<!-- ACTIVITY TABLE -->
+<div class="table-responsive">
+
+    <table class="activity-history-table">
+
+        <thead>
+            <tr>
+                <th>Activity</th>
+                <th>Performed By</th>
+                <th>Date &amp; Time</th>
+                <th>Details</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            {% for activity in activities %}
+
+                <!-- Main activity row -->
+                <tr class="activity-main-row">
+
+                    <td>
+                        {% if activity.action == 'update' %}
+                            <span class="activity-type-badge">Modified</span>
+                        {% else %}
+                            <span class="activity-type-badge">
+                                {{ activity.get_action_display }}
+                            </span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {% if activity.user %}
+                            {{ activity.user }}
+                        {% else %}
+                            Deleted User
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        {{ activity.created_at|date:"d M Y, h:i A" }}
+                    </td>
+
+                    <td>
+                        <div class="activity-detail-text">
+                            {{ activity.description|default:"-" }}
+                        </div>
+
+                        {% if activity.action == 'renew' and activity.renewed_item %}
+                            <a href="{% url 'tracker:item_detail' organization.id activity.renewed_item.pk %}"
+                               class="activity-view-link">
+                                View renewed item
+                            </a>
+                        {% endif %}
+
+                        {% if activity.old_value_rows or activity.new_value_rows %}
+                            <a href="javascript:void(0);"
+                               class="activity-toggle"
+                               data-target="activity-details-{{ forloop.counter }}">
+                                View Changes
+                            </a>
+                        {% endif %}
+                    </td>
+
+                </tr>
+
+                <!-- Expanded details row: appears directly below its activity -->
+                {% if activity.old_value_rows or activity.new_value_rows %}
+                    <tr id="activity-details-{{ forloop.counter }}"
+                        class="activity-expanded-row"
+                        hidden>
+
+                        <td colspan="4">
+
+                            <div class="activity-expanded-content">
+
+                                {% if activity.action == 'create' %}
+
+                                    <h4>Recorded Values</h4>
+
+                                    <table class="change-values-table">
+                                        <tbody>
+                                            {% for field in activity.new_value_rows %}
+                                                <tr>
+                                                    <th>{{ field.label }}</th>
+                                                    <td>{{ field.value|default:"-" }}</td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+
+                                {% elif activity.action == 'update' %}
+
+                                    <h4>Changes Made</h4>
+
+                                    <table class="change-values-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Field</th>
+                                                <th>Previous Value</th>
+                                                <th>Updated Value</th>
+                                            </tr>
+                                        </thead>
+
+                                        <tbody>
+                                            {% for change in activity.change_rows %}
+                                                <tr>
+                                                    <th>{{ change.label }}</th>
+                                                    <td>{{ change.old_value|default:"-" }}</td>
+                                                    <td>{{ change.new_value|default:"-" }}</td>
+                                                </tr>
+                                            {% empty %}
+                                                <tr>
+                                                    <td colspan="3">
+                                                        No field changes recorded.
+                                                    </td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+
+                                {% elif activity.action == 'renew' %}
+
+                                    <h4>Renewal Details</h4>
+
+                                    <table class="change-values-table">
+                                        <tbody>
+                                            {% for field in activity.old_value_rows %}
+                                                <tr>
+                                                    <th>{{ field.label }}</th>
+                                                    <td>{{ field.value|default:"-" }}</td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+
+                                {% elif activity.action == 'cancel' %}
+
+                                    <h4>Cancellation Details</h4>
+
+                                    <table class="change-values-table">
+                                        <tbody>
+                                            {% for field in activity.old_value_rows %}
+                                                <tr>
+                                                    <th>{{ field.label }}</th>
+                                                    <td>{{ field.value|default:"-" }}</td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+
+                                {% elif activity.action == 'delete' %}
+
+                                    <h4>Deleted Item Snapshot</h4>
+
+                                    <table class="change-values-table">
+                                        <tbody>
+                                            {% for field in activity.old_value_rows %}
+                                                <tr>
+                                                    <th>{{ field.label }}</th>
+                                                    <td>{{ field.value|default:"-" }}</td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+
+                                {% endif %}
+
+                            </div>
+
+                        </td>
+                    </tr>
+                {% endif %}
+
+            {% empty %}
+
+                <tr>
+                    <td colspan="4" class="activity-empty">
+                        No activity records found for the selected filters.
+                    </td>
+                </tr>
+
+            {% endfor %}
+
+        </tbody>
+
+    </table>
+
+</div>
+
+        </div>
+
+
+        <!-- RENEWAL RECORDS -->
+        {% if next_versions %}
+
+            <div class="previous-records">
+
+                <h3>Renewal Records</h3>
+
+                {% for version in next_versions %}
+
+                    <p>
+                        <a href="{% url 'tracker:item_detail' organization.id version.pk %}">
+                            {{ version.item_name }} — Due {{ version.due_date|date:"d M Y" }}
+                        </a>
+                    </p>
+
+                {% endfor %}
+
+            </div>
+
+        {% endif %}
+
     </section>
 
 </div>
+
+<style>
+    /* Compact action buttons */
+.detail-actions-compact {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin: 14px 0;
+}
+
+.detail-actions-compact form {
+    margin: 0;
+}
+.activity-toggle {
+    display: block;
+    margin-top: 7px;
+    color: var(--primary-color, #2563eb);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.activity-toggle:hover {
+    text-decoration: underline;
+}
+.secondary-action {
+    background: #fff;
+    color: #0a0a0b;
+    border: 2px solid #d1d5db;
+    border-radius: 6px;
+}
+
+/* Activity change details */
+.activity-change-details {
+    margin-top: 7px;
+}
+
+.activity-change-details summary {
+    display: inline-block;
+    color: var(--primary-color, #2563eb);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.change-value-section {
+    margin-top: 14px;
+}
+
+.change-value-section h4 {
+    margin: 0 0 8px;
+    font-size: 14px;
+}
+
+.change-values-table {
+    width: 100%;
+    max-width: 650px;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.change-values-table th,
+.change-values-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #e5e7eb;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.change-values-table th {
+    width: 35%;
+    font-weight: 600;
+    background: var(--surface-secondary, #f8f9fb);
+}
+   /* Activity History filter row */
+.activity-filter-form {
+    display: grid !important;
+    grid-template-columns:
+        minmax(130px, 1fr)
+        minmax(130px, 1fr)
+        minmax(125px, 1fr)
+        minmax(125px, 1fr)
+        minmax(130px, 1fr)
+        auto;
+    align-items: end;
+    gap: 10px;
+    margin: 18px 0 22px;
+    padding: 14px;
+    background: var(--surface-secondary, #f8f9fb);
+    border-radius: 9px;
+}
+
+.activity-filter-form .filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    width: 100%;
+}
+
+.activity-filter-form .filter-group label {
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.activity-filter-form .filter-group select,
+.activity-filter-form .filter-group input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 38px;
+    padding: 7px 9px;
+    border: 1px solid #d5d9e0;
+    border-radius: 6px;
+    background: #fff;
+    font-size: 13px;
+}
+
+.activity-filter-form .filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+}
+
+.activity-filter-form .detail-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 38px;
+    padding: 0 12px;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.activity-filter-form .custom-date-field {
+    display: none;
+}
+
+/* Keep filters in one horizontal row; allow scrolling on narrow screens */
+@media (max-width: 1050px) {
+    .activity-filter-form {
+        overflow-x: auto;
+        grid-template-columns:
+            repeat(5, minmax(130px, 1fr))
+            auto;
+    }
+}
+
+/* Expandable activity rows */
+.activity-toggle {
+    display: block;
+    margin-top: 7px;
+    padding: 3px 0;
+    border: none;
+    background: none;
+    color: var(--primary-color, #2563eb);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.activity-expanded-row > td {
+    padding: 18px 22px;
+    background: var(--surface-secondary, #f8f9fb);
+}
+
+.activity-expanded-content {
+    max-width: 850px;
+}
+
+.activity-expanded-content h4 {
+    margin: 0 0 12px;
+    font-size: 15px;
+}
+
+.activity-expanded-row .change-values-table {
+    width: 100%;
+    max-width: 800px;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.activity-expanded-row .change-values-table th,
+.activity-expanded-row .change-values-table td {
+    padding: 9px 12px;
+    border-bottom: 1px solid #e5e7eb;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.activity-expanded-row .change-values-table th {
+    font-weight: 600;
+    background: var(--surface-secondary, #f8f9fb);
+}
+</style>
+
+<!-- CUSTOM DATE RANGE VISIBILITY -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const periodSelect = document.getElementById("date_period");
+    const dateFields = document.querySelectorAll(".custom-date-field");
+
+    function toggleDateFields() {
+
+        const show = periodSelect.value === "custom";
+
+        dateFields.forEach(function (field) {
+            field.style.display = show ? "flex" : "none";
+        });
+
+    }
+
+    periodSelect.addEventListener("change", toggleDateFields);
+
+    toggleDateFields();
+
+});
+<!-- ACTIVITY ROW EXPANSION -->
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const buttons = document.querySelectorAll(".activity-toggle");
+
+    buttons.forEach(function (button) {
+
+        button.addEventListener("click", function () {
+
+            const targetId = this.dataset.target;
+            const targetRow = document.getElementById(targetId);
+            const isOpen = !targetRow.hidden;
+
+            // Close all expanded rows first.
+            document.querySelectorAll(".activity-expanded-row").forEach(
+                function (row) {
+                    row.hidden = true;
+                }
+            );
+
+            document.querySelectorAll(".activity-toggle").forEach(
+                function (btn) {
+                    btn.textContent = "View Changes";
+                }
+            );
+
+            // Open the selected row if it was previously closed.
+            if (!isOpen) {
+                targetRow.hidden = false;
+                this.textContent = "Hide Changes";
+            }
+
+        });
+
+    });
+
+});
+
+</script>
+
 {% endblock %}

@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -1059,3 +1059,177 @@ class ExcelImportTests(TestCase):
 
         self.assertEqual(valid_rows, [])
         self.assertIn('1000', errors[0])
+
+
+class AuditLogExportTests(TestCase):
+
+    def setUp(self):
+        self.superuser = User.objects.create_user(
+            username='audit_superuser',
+            password='Password123!',
+            is_application_superuser=True,
+        )
+
+        self.admin = User.objects.create_user(
+            username='audit_admin',
+            password='Password123!',
+        )
+
+        self.regular = User.objects.create_user(
+            username='audit_regular',
+            password='Password123!',
+        )
+
+        self.viewer = User.objects.create_user(
+            username='audit_viewer',
+            password='Password123!',
+        )
+
+        self.org1 = Organization.objects.create(
+            name='Audit Company One',
+            code='AUDIT1',
+            created_by=self.superuser,
+        )
+
+        self.org2 = Organization.objects.create(
+            name='Audit Company Two',
+            code='AUDIT2',
+            created_by=self.superuser,
+        )
+
+        OrganizationMembership.objects.create(
+            organization=self.org1,
+            user=self.admin,
+            role='company_admin',
+        )
+
+        OrganizationMembership.objects.create(
+            organization=self.org1,
+            user=self.regular,
+            role='regular_user',
+        )
+
+        OrganizationMembership.objects.create(
+            organization=self.org1,
+            user=self.viewer,
+            role='viewer',
+        )
+
+        self.log1 = AuditLog.record(
+            organization=self.org1,
+            user=self.admin,
+            action='create',
+            model_name='RenewalItem',
+            record_id='ITEM-001',
+            new_values={'name': 'Insurance Policy'},
+            description='Created insurance policy',
+        )
+
+        self.log2 = AuditLog.record(
+            organization=self.org2,
+            user=self.superuser,
+            action='update',
+            model_name='Category',
+            record_id='CAT-002',
+            description='Updated another company category',
+        )
+
+    def test_superuser_can_export_all_logs_as_csv(self):
+        self.client.force_login(self.superuser)
+
+        response = self.client.get(
+            reverse('tracker:audit_log_export_csv')
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/csv', response['Content-Type'])
+        self.assertIn(b'Audit Company One', response.content)
+        self.assertIn(b'Audit Company Two', response.content)
+
+    def test_company_admin_can_export_own_logs_as_csv(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.get(
+            reverse(
+                'tracker:audit_log_export_csv_org',
+                args=[self.org1.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'Audit Company One', response.content)
+        self.assertNotIn(b'Audit Company Two', response.content)
+
+    def test_company_admin_cannot_export_another_company(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.get(
+            reverse(
+                'tracker:audit_log_export_csv_org',
+                args=[self.org2.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_regular_user_cannot_export_audit_logs(self):
+        self.client.force_login(self.regular)
+
+        response = self.client.get(
+            reverse(
+                'tracker:audit_log_export_csv_org',
+                args=[self.org1.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_viewer_cannot_export_audit_logs(self):
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(
+            reverse(
+                'tracker:audit_log_export_excel_org',
+                args=[self.org1.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_superuser_can_export_excel(self):
+        self.client.force_login(self.superuser)
+
+        response = self.client.get(
+            reverse('tracker:audit_log_export_excel')
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            'spreadsheetml',
+            response['Content-Type'],
+        )
+
+        workbook = load_workbook(
+            BytesIO(response.content)
+        )
+
+        worksheet = workbook.active
+
+        self.assertEqual(worksheet['A1'].value, 'Date & Time')
+        self.assertEqual(worksheet['B1'].value, 'Organization')
+        self.assertEqual(worksheet.max_row, 3)
+
+    def test_export_respects_action_filter(self):
+        self.client.force_login(self.superuser)
+
+        response = self.client.get(
+            reverse('tracker:audit_log_export_csv'),
+            {'action': 'create'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'Created insurance policy', response.content)
+        self.assertNotIn(
+            b'Updated another company category',
+            response.content,
+        )

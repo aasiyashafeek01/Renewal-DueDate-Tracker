@@ -69,6 +69,19 @@ class Owner(models.Model):
         (ALERT_TYPE_ITEM, 'Separate email for each item'),
     ]
 
+    ALERT_FREQUENCY_CHOICES = [
+        ('monthly', 'Monthly'),
+        ('weekly', 'Weekly'),
+        ('daily', 'Daily'),
+    ]
+
+    alert_frequency = models.CharField(
+        max_length=10,
+        choices=ALERT_FREQUENCY_CHOICES,
+        default='weekly',
+        help_text='How often this Owner should receive email alerts.',
+    )
+
     organization = models.ForeignKey(
         'organizations.Organization',
         on_delete=models.CASCADE,
@@ -246,23 +259,34 @@ class CategoryOwner(models.Model):
                 raise ValidationError({
                     'owner': 'Category-level owner must belong to the same organization.'
                 })
+
             if not self.owner.is_category_level_owner:
                 raise ValidationError({
                     'owner': 'Category-level owner must have Category Level Owner enabled.'
                 })
+
             if self._state.adding and not self.owner.is_active:
                 raise ValidationError({
                     'owner': 'Inactive owners cannot be assigned to a category.'
                 })
+
+            # Count only active assignments towards the maximum of three.
             existing_count = (
                 CategoryOwner.objects
-                .filter(category_id=self.category_id)
+                .filter(
+                    category_id=self.category_id,
+                    owner__is_active=True,
+                )
                 .exclude(pk=self.pk)
                 .count()
             )
-            if existing_count >= self.MAX_OWNERS_PER_CATEGORY:
+
+            if self.owner.is_active and existing_count >= self.MAX_OWNERS_PER_CATEGORY:
                 raise ValidationError({
-                    'owner': f'A category cannot have more than {self.MAX_OWNERS_PER_CATEGORY} owners.'
+                    'owner': (
+                        f'A category cannot have more than '
+                        f'{self.MAX_OWNERS_PER_CATEGORY} active owners.'
+                    )
                 })
 
     def save(self, *args, **kwargs):

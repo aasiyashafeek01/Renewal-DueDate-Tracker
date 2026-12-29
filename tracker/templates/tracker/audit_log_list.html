@@ -2,9 +2,547 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="notification-page">
 
-    <div class="notification-heading">
+
+<style>
+
+.audit-page {
+    width: 100%;
+}
+
+/* Page heading */
+.audit-heading > a.audit-export-btn,
+.audit-page .audit-heading > a.audit-export-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 110px !important;
+    min-width: 110px !important;
+    height: 38px !important;
+    padding: 0 12px !important;
+
+    background-color: #0d6efd !important;
+    color: #ffffff !important;
+    border: 1px solid #0d6efd !important;
+    border-radius: 7px !important;
+
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    text-decoration: none !important;
+    white-space: nowrap !important;
+    box-sizing: border-box !important;
+    cursor: pointer !important;
+}
+
+.audit-heading > a.audit-export-btn:hover,
+.audit-page .audit-heading > a.audit-export-btn:hover {
+    background-color: #0b5ed7 !important;
+    color: #ffffff !important;
+    border-color: #0b5ed7 !important;
+}
+
+/* Filters: horizontal row with horizontal scrolling */
+.audit-filter-scroll {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: visible;
+    padding: 5px 2px 12px;
+}
+
+.audit-filter-form {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 12px;
+    width: max-content;
+    min-width: 100%;
+}
+
+.audit-filter-field {
+    flex: 0 0 165px;
+    min-width: 165px;
+}
+
+.audit-filter-field label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.audit-filter-field[hidden] {
+    display: none !important;
+}
+
+.audit-filter-field input,
+.audit-filter-field select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    padding: 5px 9px;
+    font-size: 12px;
+    box-sizing: border-box;
+}
+
+.audit-filter-field input::placeholder {
+    font-size: 12px;
+}
+
+/* Individual field widths */
+.audit-filter-field.audit-search-field {
+    flex-basis: 220px;
+    min-width: 220px;
+}
+
+.audit-filter-field.audit-date-field {
+    flex-basis: 155px;
+    min-width: 155px;
+}
+
+.audit-filter-field.audit-organization-field {
+    flex-basis: 180px;
+    min-width: 180px;
+}
+
+/* Audit Level dropdown */
+.audit-filter-field.audit-level-filter {
+    flex: 0 0 165px;
+    min-width: 165px;
+}
+
+.audit-level-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 36px;
+    padding: 5px 9px;
+    border: 1px solid var(--bs-border-color) !important;
+    border-radius: 5px;
+    background: var(--bs-body-bg) !important;
+    color: var(--bs-body-color) !important;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: normal;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+    box-shadow: none !important;
+}
+
+.audit-level-trigger:hover,
+.audit-level-trigger:focus,
+.audit-level-trigger:active {
+    background: var(--bs-body-bg) !important;
+    color: var(--bs-body-color) !important;
+    border-color: var(--bs-border-color) !important;
+    outline: none;
+    box-shadow: none !important;
+    filter: none !important;
+}
+
+.audit-level-trigger span:first-child {
+    color: inherit;
+    font: inherit;
+}
+
+.audit-level-arrow {
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg) translateY(-2px);
+    flex-shrink: 0;
+    color: var(--bs-secondary-color) !important;
+}
+
+.audit-level-menu {
+    display: none;
+    position: fixed;
+    z-index: 9999;
+    min-width: 195px;
+    padding: 6px 10px;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 5px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+    box-sizing: border-box;
+}
+
+.audit-level-menu.open {
+    display: block;
+}
+
+.audit-level-menu label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 2px;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 400;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.audit-level-menu input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    padding: 0;
+    flex: 0 0 14px;
+}
+
+/* Apply and Clear */
+.audit-filter-actions {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.audit-filter-form .audit-filter-actions button.audit-apply-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 75px !important;
+    min-width: 75px !important;
+    height: 36px !important;
+    padding: 0 16px !important;
+    background: var(--bs-primary) !important;
+    background-color: var(--bs-primary) !important;
+    background-image: none !important;
+    color: #fff !important;
+    border: 1px solid var(--bs-primary) !important;
+    border-radius: 5px !important;
+    font-family: inherit !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    cursor: pointer !important;
+    box-shadow: none !important;
+    box-sizing: border-box !important;
+}
+
+.audit-filter-form .audit-filter-actions button.audit-apply-btn:hover,
+.audit-filter-form .audit-filter-actions button.audit-apply-btn:focus {
+    background: var(--bs-primary) !important;
+    background-color: var(--bs-primary) !important;
+    color: #fff !important;
+    filter: brightness(.9);
+}
+
+.audit-filter-actions .audit-clear-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    padding: 0 5px;
+    border: 0;
+    background: transparent;
+    color: var(--bs-primary);
+    font-size: 12px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.audit-filter-actions .audit-clear-link:hover {
+    text-decoration: underline;
+    color: var(--bs-primary);
+}
+
+/* Activity table */
+.audit-results-count {
+    color: var(--bs-secondary-color);
+    font-size: 13px;
+}
+
+.audit-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.audit-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.audit-table th,
+.audit-table td {
+    padding: 12px 13px;
+    border-bottom: 1px solid var(--bs-border-color);
+    text-align: left;
+    vertical-align: middle;
+}
+
+.audit-table th {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--bs-secondary-color);
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.audit-activity-name {
+    font-weight: 600;
+    margin-bottom: 3px;
+}
+
+.audit-activity-record {
+    color: var(--bs-secondary-color);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.audit-user {
+    overflow-wrap: anywhere;
+}
+
+/* Plain text View action */
+.audit-view-btn {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--bs-primary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.audit-view-btn:hover {
+    text-decoration: underline;
+    background: transparent;
+}
+
+.audit-empty {
+    padding: 30px !important;
+    text-align: center !important;
+    color: var(--bs-secondary-color);
+}
+
+/* Pagination */
+.audit-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 18px;
+    font-size: 13px;
+}
+
+.audit-pagination-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.audit-pagination-links a,
+.audit-pagination-links span {
+    padding: 6px 10px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 5px;
+    text-decoration: none;
+    color: var(--bs-body-color);
+}
+
+.audit-pagination-links .current {
+    background: var(--bs-primary);
+    color: #fff;
+    border-color: var(--bs-primary);
+}
+
+/* Details drawer */
+.audit-drawer-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1090;
+    background: rgba(0, 0, 0, .4);
+}
+
+.audit-drawer-backdrop.open {
+    display: block;
+}
+
+.audit-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 1091;
+    width: min(520px, 100%);
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--bs-body-bg);
+    border-left: 1px solid var(--bs-border-color);
+    box-shadow: -8px 0 25px rgba(0, 0, 0, .12);
+    transform: translateX(105%);
+    transition: transform .22s ease;
+}
+
+.audit-drawer.open {
+    transform: translateX(0);
+}
+
+.audit-drawer-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 22px;
+    background: var(--bs-body-bg);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.audit-drawer-header h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.audit-drawer-close {
+    border: 0;
+    background: transparent;
+    color: var(--bs-body-color);
+    font-size: 25px;
+    cursor: pointer;
+}
+
+.audit-drawer-body {
+    padding: 22px;
+}
+
+.audit-detail-section {
+    margin-bottom: 24px;
+}
+
+.audit-detail-section h3 {
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.audit-detail-grid {
+    display: grid;
+    grid-template-columns: 125px minmax(0, 1fr);
+    gap: 10px 14px;
+    font-size: 13px;
+}
+
+.audit-detail-label {
+    color: var(--bs-secondary-color);
+}
+
+.audit-detail-value {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.audit-snapshot-row {
+    display: grid;
+    grid-template-columns: minmax(110px, 38%) minmax(0, 1fr);
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--bs-border-color);
+    font-size: 12px;
+}
+
+.audit-snapshot-key {
+    color: var(--bs-secondary-color);
+    font-weight: 600;
+}
+
+.audit-snapshot-value {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.audit-no-snapshot {
+    color: var(--bs-secondary-color);
+    font-size: 13px;
+}
+
+.audit-hidden-details {
+    display: none;
+}
+
+/* Smaller screens */
+@media (max-width: 600px) {
+    .audit-heading {
+        gap: 10px;
+    }
+
+    .audit-heading h1 {
+        font-size: 22px;
+    }
+
+    .audit-heading > a.audit-export-btn {
+        min-width: 95px !important;
+        padding: 0 10px !important;
+        font-size: 12px;
+    }
+
+    .audit-pagination {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .audit-drawer {
+        width: 100%;
+    }
+}
+/* Final Audit Logs heading and Export CSV visibility fix */
+.audit-heading {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    position: relative !important;
+    width: 100% !important;
+    min-height: 50px !important;
+    overflow: visible !important;
+    visibility: visible !important;
+}
+
+.audit-heading > div:first-child {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
+
+.audit-heading > a.audit-export-btn {
+    display: inline-flex !important;
+    flex: 0 0 auto !important;
+    position: relative !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    z-index: 9999 !important;
+    margin-left: auto !important;
+    min-width: 120px !important;
+    min-height: 40px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: var(--bs-primary) !important;
+    color: #fff !important;
+    border: 1px solid var(--bs-primary) !important;
+    text-decoration: none !important;
+}
+</style>
+
+
+<div class="notification-page audit-page">
+
+    <!-- Page heading -->
+    <div class="audit-heading">
         <div>
             <h1>Audit Logs</h1>
             <p>
@@ -15,20 +553,37 @@
                 {% endif %}
             </p>
         </div>
+
+        {% if is_global_audit_view %}
+            <a class="audit-export-btn"
+               href="{% url 'tracker:audit_log_export_csv' %}?{{ request.GET.urlencode }}">
+                Export CSV
+            </a>
+        {% else %}
+            <a class="audit-export-btn"
+               href="{% url 'tracker:audit_log_export_csv_org' organization.id %}?{{ request.GET.urlencode }}">
+                Export CSV
+            </a>
+        {% endif %}
     </div>
 
-    <section class="notification-panel">
-        <div class="notification-section-heading">
-            <div>
-                <h2>Filter Activity</h2>
-                <p>Find records by action, user, date, or keyword.</p>
-            </div>
-        </div>
 
-        <form method="get" class="notification-filter-form">
+
+<!-- Filters -->
+<section class="notification-panel">
+
+    <div class="notification-section-heading">
+        <div>
+            <h2>Filter Activity</h2>
+        </div>
+    </div>
+
+    <div class="audit-filter-scroll">
+
+        <form method="get" class="audit-filter-form">
 
             {% if is_global_audit_view %}
-                <div class="filter-field">
+                <div class="audit-filter-field audit-organization-field">
                     <label for="organization">Organization</label>
                     <select name="organization" id="organization">
                         <option value="">All organizations</option>
@@ -42,7 +597,43 @@
                 </div>
             {% endif %}
 
-            <div class="filter-field">
+            <div class="audit-filter-field">
+                <label for="date_range">Date Range</label>
+                <select name="date_range" id="date_range">
+                    {% for value, label in date_range_choices %}
+                        <option value="{{ value }}"
+                            {% if date_range == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="audit-filter-field">
+                <label for="user_id">User</label>
+                <select name="user" id="user_id">
+                    <option value="">All users</option>
+                    {% for audit_user in users %}
+                        <option value="{{ audit_user.id }}"
+                            {% if selected_user == audit_user.id|stringformat:"s" %}selected{% endif %}>
+                            {{ audit_user.email|default:audit_user.username }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="audit-filter-field audit-level-filter">
+                <label>Audit Level</label>
+                <button type="button"
+                        class="audit-level-trigger"
+                        id="audit-level-trigger"
+                        aria-expanded="false">
+                    <span>All levels</span>
+                    <span class="audit-level-arrow"></span>
+                </button>
+            </div>
+
+            <div class="audit-filter-field">
                 <label for="action">Action</label>
                 <select name="action" id="action">
                     <option value="">All actions</option>
@@ -55,73 +646,144 @@
                 </select>
             </div>
 
-            <div class="filter-field">
-                <label for="user">User</label>
-                <input type="text" name="user" id="user"
-                       value="{{ username }}" placeholder="Email or User ID">
+            <div class="audit-filter-field audit-search-field">
+                <label for="q">Search</label>
+                <input type="text"
+                       name="q"
+                       id="q"
+                       value="{{ search }}"
+                       placeholder="Record name or reference">
             </div>
 
-            <div class="filter-field">
+            <div id="audit-custom-from"
+                 class="audit-filter-field audit-date-field"
+                 {% if date_range != 'custom' %}hidden{% endif %}>
                 <label for="start_date">From</label>
-                <input type="date" name="start_date" id="start_date"
+                <input type="date"
+                       name="start_date"
+                       id="start_date"
                        value="{{ start_date }}">
             </div>
 
-            <div class="filter-field">
+            <div id="audit-custom-to"
+                 class="audit-filter-field audit-date-field"
+                 {% if date_range != 'custom' %}hidden{% endif %}>
                 <label for="end_date">To</label>
-                <input type="date" name="end_date" id="end_date"
+                <input type="date"
+                       name="end_date"
+                       id="end_date"
                        value="{{ end_date }}">
             </div>
 
-            <div class="filter-field">
-                <label for="q">Search</label>
-                <input type="text" name="q" id="q"
-                       value="{{ search }}" placeholder="Description or record ID">
-            </div>
+            <div class="audit-filter-actions">
+   <button type="submit"
+        class="audit-apply-btn"
+        style="
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            width: 75px !important;
+            min-width: 75px !important;
+            height: 36px !important;
+            padding: 0 16px !important;
+            background: #0d6efd !important;
+            background-color: #0d6efd !important;
+            color: #ffffff !important;
+            border: 1px solid #0d6efd !important;
+            border-radius: 5px !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            opacity: 1 !important;
+            visibility: visible !important;
+            cursor: pointer !important;
+        ">
+    Apply
+</button>
 
-            <div class="notification-filter-actions">
-                <button type="submit">Apply Filters</button>
-                <a href="{% if is_global_audit_view %}{% url 'tracker:audit_log_all' %}{% else %}{% url 'tracker:audit_log_list' organization.id %}{% endif %}">
+                <a href="{% url 'tracker:audit_log_list' organization.id %}"
+                   class="audit-clear-link">
                     Clear
                 </a>
             </div>
-        </form>
-    </section>
 
+            <!-- Checkbox menu stays INSIDE the form -->
+            <div class="audit-level-menu" id="audit-level-menu">
+
+                <input type="hidden"
+                       name="audit_level_filter"
+                       value="1">
+
+                <label>
+                    <input type="checkbox"
+                           name="audit_level"
+                           value="organization"
+                           {% if 'organization' in selected_audit_levels %}checked{% endif %}>
+                    Organization-level
+                </label>
+
+                <label>
+                    <input type="checkbox"
+                           name="audit_level"
+                           value="category"
+                           {% if 'category' in selected_audit_levels %}checked{% endif %}>
+                    Category-level
+                </label>
+
+                <label>
+                    <input type="checkbox"
+                           name="audit_level"
+                           value="document"
+                           {% if 'document' in selected_audit_levels %}checked{% endif %}>
+                    Document-level
+                </label>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</section>
+
+
+
+    <!-- Activity history -->
     <section class="notification-panel">
         <div class="notification-section-heading">
             <div>
                 <h2>Activity History</h2>
-                <p>{{ logs|length }} record(s) found.</p>
+                <p class="audit-results-count">
+                    {{ total_count }} record(s) found.
+                </p>
             </div>
         </div>
 
-        <div class="notification-table-wrapper">
-            <table class="notification-table">
+        <div class="audit-table-wrapper">
+            <table class="audit-table">
                 <thead>
                     <tr>
-                        {% if is_global_audit_view %}
-                            <th>Organization</th>
-                        {% endif %}
-                        <th>Date & Time</th>
+                        <th>Activity</th>
                         <th>User</th>
-                        <th>Action</th>
-                        <th>Record</th>
-                        <th>Description</th>
-                        <th>Changes</th>
+                        <th>Level</th>
+                        <th>Date &amp; Time</th>
+                        <th>Details</th>
                     </tr>
                 </thead>
 
                 <tbody>
                     {% for log in logs %}
                         <tr>
-                            {% if is_global_audit_view %}
-                                <td>{{ log.organization.name }}</td>
-                            {% endif %}
-
-                            <td>{{ log.created_at|date:"d M Y, h:i A" }}</td>
-
                             <td>
+                                <div class="audit-activity-name">
+                                    {{ log.get_action_display }}
+                                </div>
+
+                                <div class="audit-activity-record">
+                                    {{ log.audit_record_name }}
+                                </div>
+                            </td>
+
+                            <td class="audit-user">
                                 {% if log.user %}
                                     {{ log.user.email|default:log.user.user_id|default:log.user.username }}
                                 {% else %}
@@ -129,39 +791,273 @@
                                 {% endif %}
                             </td>
 
-                            <td>{{ log.get_action_display }}</td>
-                            <td>{{ log.model_name }}<br>{{ log.record_id }}</td>
-                            <td>{{ log.description|default:"—" }}</td>
+                            <td>{{ log.audit_level_display }}</td>
+
+                            <td>{{ log.created_at|date:"d M Y, h:i A" }}</td>
 
                             <td>
-                                {% if log.old_values or log.new_values %}
-                                    <details>
-                                        <summary>View changes</summary>
-                                        {% if log.old_values %}
-                                            <strong>Previous values</strong>
-                                            <pre>{{ log.old_values|pprint }}</pre>
-                                        {% endif %}
-                                        {% if log.new_values %}
-                                            <strong>New values</strong>
-                                            <pre>{{ log.new_values|pprint }}</pre>
-                                        {% endif %}
-                                    </details>
-                                {% else %}
-                                    —
-                                {% endif %}
+                                <button type="button"
+                                        class="audit-view-btn"
+                                        data-audit-target="audit-details-{{ log.pk }}">
+                                    View
+                                </button>
                             </td>
                         </tr>
+
+                        <tr class="audit-hidden-details">
+                            <td colspan="5">
+                                <div id="audit-details-{{ log.pk }}">
+
+                                    <div class="audit-detail-section">
+                                        <h3>Activity Information</h3>
+
+                                        <div class="audit-detail-grid">
+                                            <div class="audit-detail-label">Action</div>
+                                            <div class="audit-detail-value">{{ log.get_action_display }}</div>
+
+                                            <div class="audit-detail-label">Level</div>
+                                            <div class="audit-detail-value">{{ log.audit_level_display }}</div>
+
+                                            <div class="audit-detail-label">Record ID</div>
+                                            <div class="audit-detail-value">{{ log.record_id }}</div>
+
+                                            <div class="audit-detail-label">User</div>
+                                            <div class="audit-detail-value">
+                                                {% if log.user %}
+                                                    {{ log.user.email|default:log.user.user_id|default:log.user.username }}
+                                                {% else %}
+                                                    Deleted user
+                                                {% endif %}
+                                            </div>
+
+                                            <div class="audit-detail-label">Date &amp; Time</div>
+                                            <div class="audit-detail-value">{{ log.created_at|date:"d M Y, h:i A" }}</div>
+
+                                            <div class="audit-detail-label">Description</div>
+                                            <div class="audit-detail-value">{{ log.description|default:"—" }}</div>
+                                        </div>
+                                    </div>
+
+                                    {% if log.old_values %}
+                                        <div class="audit-detail-section">
+                                            <h3>Previous Values</h3>
+
+                                            {% for key, value in log.old_values.items %}
+                                                <div class="audit-snapshot-row">
+                                                    <div class="audit-snapshot-key">
+                                                        {{ key|cut:"_"|title }}
+                                                    </div>
+                                                    <div class="audit-snapshot-value">
+                                                        {{ value|default_if_none:"—" }}
+                                                    </div>
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
+
+                                    {% if log.new_values %}
+                                        <div class="audit-detail-section">
+                                            <h3>New Values</h3>
+
+                                            {% for key, value in log.new_values.items %}
+                                                <div class="audit-snapshot-row">
+                                                    <div class="audit-snapshot-key">
+                                                        {{ key|cut:"_"|title }}
+                                                    </div>
+                                                    <div class="audit-snapshot-value">
+                                                        {{ value|default_if_none:"—" }}
+                                                    </div>
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
+
+                                    {% if not log.old_values and not log.new_values %}
+                                        <p class="audit-no-snapshot">
+                                            No additional details are available for this activity.
+                                        </p>
+                                    {% endif %}
+
+                                </div>
+                            </td>
+                        </tr>
+
                     {% empty %}
                         <tr>
-                            <td colspan="7" class="notification-empty">
-                                No audit records found.
+                            <td colspan="5" class="audit-empty">
+                                No audit records found for the selected filters.
                             </td>
                         </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
+
+        <!-- Pagination -->
+        {% if page_obj.paginator.num_pages > 1 %}
+            <div class="audit-pagination">
+                <div>
+                    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                </div>
+
+                <div class="audit-pagination-links">
+                    {% if page_obj.has_previous %}
+                        <a href="?page=1">First</a>
+                        <a href="?page={{ page_obj.previous_page_number }}">Previous</a>
+                    {% endif %}
+
+                    <span class="current">{{ page_obj.number }}</span>
+
+                    {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}">Next</a>
+                        <a href="?page={{ page_obj.paginator.num_pages }}">Last</a>
+                    {% endif %}
+                </div>
+            </div>
+        {% endif %}
     </section>
 
 </div>
+
+<!-- Details drawer -->
+<div class="audit-drawer-backdrop" id="audit-drawer-backdrop"></div>
+
+<aside class="audit-drawer" id="audit-drawer" aria-hidden="true">
+    <div class="audit-drawer-header">
+        <h2>Activity Details</h2>
+
+        <button type="button"
+                class="audit-drawer-close"
+                id="audit-drawer-close"
+                aria-label="Close details">
+            &times;
+        </button>
+    </div>
+
+    <div class="audit-drawer-body" id="audit-drawer-body"></div>
+</aside>
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    // Custom date fields
+    const dateRange = document.getElementById("date_range");
+    const customFrom = document.getElementById("audit-custom-from");
+    const customTo = document.getElementById("audit-custom-to");
+
+    function toggleCustomDates() {
+        const isCustom = dateRange && dateRange.value === "custom";
+
+        if (customFrom) customFrom.hidden = !isCustom;
+        if (customTo) customTo.hidden = !isCustom;
+    }
+
+    if (dateRange) {
+        dateRange.addEventListener("change", toggleCustomDates);
+        toggleCustomDates();
+    }
+
+    // Audit Level dropdown
+    const levelTrigger = document.getElementById("audit-level-trigger");
+    const levelMenu = document.getElementById("audit-level-menu");
+
+    if (levelTrigger && levelMenu) {
+
+        function positionLevelMenu() {
+            const rect = levelTrigger.getBoundingClientRect();
+            const menuHeight = levelMenu.offsetHeight;
+            const spaceBelow = window.innerHeight - rect.bottom;
+
+            const top = spaceBelow >= menuHeight + 8
+                ? rect.bottom + 4
+                : Math.max(8, rect.top - menuHeight - 4);
+
+            levelMenu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - levelMenu.offsetWidth - 8))}px`;
+            levelMenu.style.top = `${top}px`;
+        }
+
+        function closeLevelMenu() {
+            levelMenu.classList.remove("open");
+            levelTrigger.setAttribute("aria-expanded", "false");
+        }
+
+        levelTrigger.addEventListener("click", function (event) {
+            event.stopPropagation();
+
+            if (levelMenu.classList.contains("open")) {
+                closeLevelMenu();
+            } else {
+                levelMenu.classList.add("open");
+                levelTrigger.setAttribute("aria-expanded", "true");
+                positionLevelMenu();
+            }
+        });
+
+        levelMenu.addEventListener("click", function (event) {
+            event.stopPropagation();
+        });
+
+        document.addEventListener("click", closeLevelMenu);
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape") {
+                closeLevelMenu();
+            }
+        });
+
+        window.addEventListener("resize", function () {
+            if (levelMenu.classList.contains("open")) {
+                positionLevelMenu();
+            }
+        });
+
+        window.addEventListener("scroll", function () {
+            if (levelMenu.classList.contains("open")) {
+                positionLevelMenu();
+            }
+        }, true);
+    }
+
+    // Activity details drawer
+    const drawer = document.getElementById("audit-drawer");
+    const backdrop = document.getElementById("audit-drawer-backdrop");
+    const drawerBody = document.getElementById("audit-drawer-body");
+    const closeButton = document.getElementById("audit-drawer-close");
+
+    function closeDrawer() {
+        drawer.classList.remove("open");
+        backdrop.classList.remove("open");
+        drawer.setAttribute("aria-hidden", "true");
+        drawerBody.innerHTML = "";
+        document.body.style.overflow = "";
+    }
+
+    document.querySelectorAll(".audit-view-btn").forEach(function (button) {
+        button.addEventListener("click", function () {
+            const source = document.getElementById(button.dataset.auditTarget);
+
+            if (!source) return;
+
+            drawerBody.innerHTML = source.innerHTML;
+            drawer.classList.add("open");
+            backdrop.classList.add("open");
+            drawer.setAttribute("aria-hidden", "false");
+            document.body.style.overflow = "hidden";
+        });
+    });
+
+    closeButton.addEventListener("click", closeDrawer);
+    backdrop.addEventListener("click", closeDrawer);
+
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+            closeDrawer();
+        }
+    });
+
+});
+
+</script>
+
 {% endblock %}

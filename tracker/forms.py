@@ -3,6 +3,11 @@ from datetime import date
 
 from django import forms
 
+from organizations.permissions import (
+    can_access_category,
+    get_permitted_categories,
+)
+
 from .models import Category, RenewalItem
 
 
@@ -37,21 +42,43 @@ class RenewalItemForm(forms.ModelForm):
             'renewal_cost': forms.NumberInput(attrs={'min': 0, 'step': '0.01'}),
         }
 
-    def __init__(self, *args, organization, **kwargs):
+    def __init__(self, *args, organization, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.organization = organization
+        self.user = user
 
-        self.fields['category'].queryset = Category.objects.filter(
-            organization=organization,
-            is_active=True,
-        ).order_by('name')
+        include_inactive = bool(self.instance and self.instance.pk)
 
-        if self.instance and self.instance.pk:
+        if user is not None:
+            self.fields['category'].queryset = get_permitted_categories(
+                user,
+                organization,
+                include_inactive=include_inactive,
+            )
+        elif include_inactive:
             self.fields['category'].queryset = Category.objects.filter(
                 organization=organization,
+            ).order_by('name')
+        else:
+            self.fields['category'].queryset = Category.objects.filter(
+                organization=organization,
+                is_active=True,
             ).order_by('name')
 
         if not self.instance.pk:
             self.fields['issue_date'].initial = date.today()
+
+    def clean_category(self):
+        category = self.cleaned_data.get('category')
+        if (
+            self.user is not None
+            and category is not None
+            and not can_access_category(self.user, self.organization, category)
+        ):
+            raise forms.ValidationError(
+                'You do not have permission to access the selected category.'
+            )
+        return category
 
 
 class ExcelImportForm(forms.Form):
@@ -74,3 +101,62 @@ class ExcelImportForm(forms.Form):
             )
 
         return uploaded_file
+
+
+class CategoryAccessForm(forms.Form):
+    ACCESS_CHOICES = [
+        ('all', 'All Categories'),
+        ('selected', 'Selected Categories'),
+    ]
+
+    access_type = forms.ChoiceField(
+        choices=ACCESS_CHOICES,
+        widget=forms.RadioSelect,
+        label='Category Access',
+    )
+
+    categories = forms.ModelMultipleChoiceField(
+        queryset=Category.objects.none(),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        label='Select Categories',
+    )
+
+    def __init__(self, *args, organization, membership, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.organization = organization
+        self.membership = membership
+
+        self.fields['categories'].queryset = Category.objects.filter(
+            organization=organization,
+            is_active=True,
+        ).order_by('name')
+
+        if not self.is_bound:
+            self.initial['access_type'] = (
+                'all' if membership.has_all_categories else 'selected'
+            )
+
+            if not membership.has_all_categories:
+                self.initial['categories'] = (
+                    membership.category_permissions.filter(
+                        category__is_active=True,
+                        category__organization=organization,
+                    ).values_list('category_id', flat=True)
+                )
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        access_type = cleaned_data.get('access_type')
+        categories = cleaned_data.get('categories')
+
+        if access_type == 'selected' and not categories:
+            self.add_error(
+                'categories',
+                'Select at least one category when using Selected Categories.',
+            )
+
+        return cleaned_data
+

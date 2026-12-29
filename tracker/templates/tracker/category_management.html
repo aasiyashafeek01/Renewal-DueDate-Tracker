@@ -1,0 +1,64 @@
+
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <h1>Category Management</h1>
+        <p>{{ organization.name }}</p>
+        <a href="{% url 'tracker:category_list' organization.id %}">
+            Back to Categories
+        </a>
+    </div>
+
+    <section class="management-section">
+        <h2>User Access</h2>
+        <p>Manage which categories each user can access.</p>
+
+        {% for row in membership_rows %}
+            <details class="user-access-row">
+                <summary>
+                    <strong>
+                        {{ row.membership.user.get_full_name|default:row.membership.user }}
+                    </strong>
+
+                    <span>
+                        {{ row.membership.get_role_display }}
+                    </span>
+
+                    <span>
+                        {% if row.membership.has_all_categories %}
+                            All Categories
+                        {% else %}
+                            Selected Categories
+                        {% endif %}
+                    </span>
+                </summary>
+
+                <div class="user-access-details">
+                    <form method="post"
+                          action="{% url 'tracker:update_category_access' organization.id row.membership.id %}">
+                        {% csrf_token %}
+
+                        <div>
+                            <strong>Access</strong>
+                            {{ row.form.access_type }}
+                            {{ row.form.access_type.errors }}
+                        </div>
+
+                        <div>
+                            <strong>Select Categories</strong>
+                            {{ row.form.categories }}
+                            {{ row.form.categories.errors }}
+                        </div>
+
+                        <button type="submit">Save Access</button>
+                    </form>
+                </div>
+            </details>
+        {% empty %}
+            <p>No active Regular Users or Viewers found.</p>
+        {% endfor %}
+    </section>
+</div>
+{% endblock %}

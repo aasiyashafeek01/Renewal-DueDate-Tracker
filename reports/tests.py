@@ -128,9 +128,12 @@ class ReportsTests(TestCase):
             reverse(
                 'reports:upcoming',
                 args=[self.organization.id],
-            )
+            ),
+            {
+                'period': 'custom',
+                'days': 30,
+            },
         )
-
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Upcoming Software')
 
@@ -305,7 +308,11 @@ class ReportsTests(TestCase):
             reverse(
                 'reports:export_upcoming',
                 args=[self.organization.id],
-            )
+            ),
+            {
+                'period': 'custom',
+                'days': 30,
+            },
         )
 
         self.assertEqual(response.status_code, 200)

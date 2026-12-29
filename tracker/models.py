@@ -61,12 +61,10 @@ class Category(models.Model):
 
 
 class RenewalItem(models.Model):
-
     STATUS_CHOICES = [
         ('active', 'Active'),
-        ('renewed', 'Renewed'),
-        ('cancelled', 'Cancelled'),
         ('expired', 'Expired'),
+        ('cancelled', 'Cancelled'),
     ]
 
     # Unique identifier for each record
@@ -167,10 +165,10 @@ class RenewalItem(models.Model):
 
     def _normalize_fields(self, fields_to_normalize=None):
         """Normalize string and email fields (optionally scoped to update_fields)."""
-        if self.owner_id and (
-            fields_to_normalize is None
-            or {'owner', 'owner_id'}.intersection(fields_to_normalize)
-        ):
+        if (
+                fields_to_normalize is None
+                or {'owner', 'owner_id'}.intersection(fields_to_normalize)
+        ) and self.owner_id:
             if self.owner.is_active:
                 self.owner_name = self.owner.name
                 self.owner_email = self.owner.primary_email
@@ -337,12 +335,32 @@ class RenewalItem(models.Model):
 
     def save(self, *args, sync_contact=True, **kwargs):
         update_fields = kwargs.get('update_fields')
+
         if update_fields is not None:
             fields_set = set(update_fields)
+
+            relationship_fields = {
+                'category', 'category_id',
+                'previous_version', 'previous_version_id',
+                'owner', 'owner_id',
+                'organization', 'organization_id',
+            }
+
+            # Normalize only fields included in this update.
             self._normalize_fields(fields_set)
-            self._validate_invariants(fields_set)
+
+            # Validate relationships only when a relationship changes.
+            if fields_set.intersection(relationship_fields):
+                self._validate_invariants(fields_set)
+            elif 'renewal_cost' in fields_set:
+                self._validate_invariants(fields_set)
+
             should_sync = sync_contact and bool(
-                {'owner', 'owner_id', 'owner_name', 'owner_email', 'organization', 'organization_id'}.intersection(fields_set)
+                {
+                    'owner', 'owner_id',
+                    'owner_name', 'owner_email',
+                    'organization', 'organization_id',
+                }.intersection(fields_set)
             )
         else:
             self.clean()
@@ -350,6 +368,7 @@ class RenewalItem(models.Model):
 
         with transaction.atomic():
             super().save(*args, **kwargs)
+
             if should_sync:
                 self._sync_owner_contact()
 

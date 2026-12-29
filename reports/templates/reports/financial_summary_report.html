@@ -1,9 +1,72 @@
 
 {% extends "base.html" %}
 
-{% block title %}Finance Report{% endblock %}
+{% block title %}Renewal Cost Report{% endblock %}
 
 {% block content %}
+<style>
+    .report-filter-form {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: flex-end;
+        gap: 10px;
+        width: 100%;
+    }
+
+    .report-filter-field {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .report-filter-field label {
+        display: block;
+        margin-bottom: 5px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .report-filter-field input,
+    .report-filter-field select {
+        width: 100%;
+        min-width: 0;
+        height: 36px;
+        padding: 5px 7px;
+        font-size: 12px;
+    }
+
+    .report-filter-submit {
+        flex: 0 0 auto;
+    }
+
+    .report-filter-submit button {
+        height: 36px;
+        padding: 0 12px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    @media (max-width: 1000px) {
+        .report-filter-form {
+            flex-wrap: wrap;
+        }
+
+        .report-filter-field {
+            flex: 1 1 180px;
+        }
+    }
+
+    @media (max-width: 600px) {
+        .report-filter-field {
+            flex: 1 1 100%;
+        }
+
+        .report-filter-submit,
+        .report-filter-submit button {
+            width: 100%;
+        }
+    }
+</style>
 <div class="report-page">
 
     <div class="report-page-heading">
@@ -12,7 +75,7 @@
                href="{% url 'reports:home' organization.id %}">
                 ← Back to Reports
             </a>
-            <h1>Finance Report</h1>
+            <h1>Renewal Cost Report</h1>
             <p>{{ organization.name }}</p>
             <p class="report-date-range">
                 Renewals due from {{ start_date|date:"d M Y" }}
@@ -22,7 +85,7 @@
 
         <div class="report-heading-actions no-print">
             <a class="secondary-action"
-               href="{% url 'reports:export_financial' organization.id %}">
+               href="{% url 'reports:export_financial' organization.id %}{% if export_query %}?{{ export_query }}{% endif %}">
                 Export CSV
             </a>
             <button type="button" class="primary-action"
@@ -32,9 +95,114 @@
         </div>
     </div>
 
+    <section class="report-filter-panel">
+        <h2>Report Filters</h2>
+
+        <form method="get" class="report-filter-form">
+
+            <div class="report-filter-field">
+                <label for="period">Period</label>
+                <select name="period" id="period">
+                    <option value="next_7_days"
+                        {% if period == "next_7_days" %}selected{% endif %}>
+                        Next 7 days
+                    </option>
+                    <option value="this_month"
+                        {% if period == "this_month" %}selected{% endif %}>
+                        This month
+                    </option>
+                    <option value="next_month"
+                        {% if period == "next_month" %}selected{% endif %}>
+                        Next month
+                    </option>
+                                <option value="this_year"
+                {% if period == "this_year" %}selected{% endif %}>
+                This year
+            </option>
+                    <option value="custom"
+                        {% if period == "custom" %}selected{% endif %}>
+                        Custom
+                    </option>
+                </select>
+            </div>
+
+
+            {% if period == "custom" %}
+                <div class="report-filter-field">
+                    <label for="start_date">From</label>
+                    <input type="date" name="start_date" id="start_date"
+                           value="{{ start_date|date:'Y-m-d' }}" required>
+                </div>
+                <div class="report-filter-field">
+                    <label for="end_date">To</label>
+                    <input type="date" name="end_date" id="end_date"
+                           value="{{ end_date|date:'Y-m-d' }}" required>
+                </div>
+            {% endif %}
+
+            <div class="report-filter-field">
+                <label for="category_id">Category</label>
+                <select name="category_id" id="category_id">
+                    <option value="">All Categories</option>
+                    {% for category in categories %}
+                        <option value="{{ category.id }}"
+                            {% if selected_category_id == category.id|stringformat:"s" %}
+                                selected
+                            {% endif %}>
+                            {{ category.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="report-filter-field">
+                <label for="search">Search</label>
+                <input type="search" name="search" id="search"
+                       value="{{ search }}"
+                       placeholder="Item or reference number">
+            </div>
+
+            <div class="report-filter-field">
+                <label for="sort_by">Sort by</label>
+                <select name="sort_by" id="sort_by">
+                    <option value="due_date"
+                        {% if sort_by == "due_date" %}selected{% endif %}>
+                        Due Date
+                    </option>
+                    <option value="renewal_cost"
+                        {% if sort_by == "renewal_cost" %}selected{% endif %}>
+                        Renewal Cost (within currency)
+                    </option>
+                </select>
+            </div>
+
+            <div class="report-filter-field">
+                <label for="sort_order">Sort order</label>
+                <select name="sort_order" id="sort_order">
+                    <option value="asc"
+                        {% if sort_order == "asc" %}selected{% endif %}>
+                        Ascending
+                    </option>
+                    <option value="desc"
+                        {% if sort_order == "desc" %}selected{% endif %}>
+                        Descending
+                    </option>
+                </select>
+            </div>
+
+            <div class="report-filter-submit">
+                <button type="submit" class="primary-action">
+                    Generate Report
+                </button>
+            </div>
+
+        </form>
+    </section>
+
+    <!-- Renewal Details -->
     <section class="report-section">
         <div class="report-section-heading">
-            <h2>Renewals Due Next Month</h2>
+            <h2>Renewals Due During This Period</h2>
             <span class="report-count">{{ items|length }} items</span>
         </div>
 
@@ -48,19 +216,28 @@
                             <th>Reference Number</th>
                             <th>Due Date</th>
                             <th>Owner</th>
-                            <th>Owner Email</th>
-                            <th>Approximate Cost</th>
+                            <th>Renewal Cost</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for item in items %}
                             <tr>
-                                <td class="report-item-name">{{ item.item_name }}</td>
+                                <td class="report-item-name">
+                                    {{ item.item_name }}
+                                </td>
                                 <td>{{ item.category.name }}</td>
                                 <td>{{ item.reference_number|default:"-" }}</td>
                                 <td>{{ item.due_date|date:"d M Y" }}</td>
-                                <td>{{ item.owner_name|default:"-" }}</td>
-                                <td>{{ item.owner_email|default:"-" }}</td>
+                                <td>
+                                    <div class="report-item-name">
+                                        {{ item.owner_name|default:"-" }}
+                                    </div>
+                                    {% if item.owner_email %}
+                                        <div class="report-secondary-text">
+                                            {{ item.owner_email }}
+                                        </div>
+                                    {% endif %}
+                                </td>
                                 <td>
                                     {% if item.renewal_cost != None %}
                                         {{ item.currency }}
@@ -74,68 +251,73 @@
                     </tbody>
                 </table>
             </div>
-
-            <section class="report-summary-section">
-                <h2>Category-wise Renewal Costs</h2>
-
-                {% if category_totals %}
-                    <div class="report-table-wrapper">
-                        <table class="report-table">
-                            <thead>
-                                <tr>
-                                    <th>Category</th>
-                                    <th>Currency</th>
-                                    <th>Total Cost</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for row in category_totals %}
-                                    <tr>
-                                        <td>{{ row.category__name }}</td>
-                                        <td>{{ row.currency }}</td>
-                                        <td>{{ row.total_cost|floatformat:2 }}</td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                {% else %}
-                    <p class="report-empty">No recorded renewal costs for this period.</p>
-                {% endif %}
-            </section>
-
-            <section class="report-summary-section">
-                <h2>Grand Total by Currency</h2>
-
-                {% if grand_totals %}
-                    <div class="report-table-wrapper">
-                        <table class="report-table report-total-table">
-                            <thead>
-                                <tr>
-                                    <th>Currency</th>
-                                    <th>Grand Total</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for currency, total in grand_totals.items %}
-                                    <tr>
-                                        <td>{{ currency }}</td>
-                                        <td>{{ total|floatformat:2 }}</td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                {% else %}
-                    <p class="report-empty">No recorded costs to total.</p>
-                {% endif %}
-            </section>
-
         {% else %}
             <div class="report-empty-state">
                 <h3>No renewals found</h3>
-                <p>No renewals are due next month.</p>
+                <p>No renewals are due during this period.</p>
             </div>
+        {% endif %}
+    </section>
+
+    <!-- Category-wise Costs -->
+    <section class="report-section report-summary-section">
+        <h2>Category-wise Renewal Costs</h2>
+
+        {% if category_totals %}
+            <div class="report-table-wrapper">
+                <table class="report-table">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Currency</th>
+                            <th>Total Cost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in category_totals %}
+                            <tr>
+                                <td>{{ row.category__name }}</td>
+                                <td>{{ row.currency }}</td>
+                                <td>{{ row.total_cost|floatformat:2 }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="report-empty">
+                No recorded renewal costs for this period.
+            </p>
+        {% endif %}
+    </section>
+
+    <!-- Grand Totals -->
+    <section class="report-section report-summary-section">
+        <h2>Grand Total by Currency</h2>
+
+        {% if grand_totals %}
+            <div class="report-table-wrapper">
+                <table class="report-table">
+                    <thead>
+                        <tr>
+                            <th>Currency</th>
+                            <th>Grand Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for currency, total in grand_totals.items %}
+                            <tr>
+                                <td>{{ currency }}</td>
+                                <td>{{ total|floatformat:2 }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="report-empty">
+                No recorded costs to total.
+            </p>
         {% endif %}
     </section>
 

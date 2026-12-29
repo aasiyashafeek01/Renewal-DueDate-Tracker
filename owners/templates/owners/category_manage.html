@@ -1,0 +1,917 @@
+{% extends 'base.html' %}
+
+{% block title %}Manage {{ category.name }} | {{ organization.name }}{% endblock %}
+
+{% block content %}
+
+<style>
+    .manage-category {
+        max-width: 1050px;
+        margin: 30px auto;
+        padding: 0 20px 40px;
+    }
+
+    .manage-header {
+        margin-bottom: 28px;
+    }
+
+    .manage-header h1 {
+        font-size: 28px;
+        margin-bottom: 8px;
+    }
+
+    .manage-header h2 {
+        font-size: 19px;
+        font-weight: 600;
+        margin-bottom: 5px;
+    }
+
+    .manage-header p {
+        color: #64748b;
+        margin-bottom: 14px;
+    }
+
+    .back-link {
+        color: #2563eb;
+        text-decoration: none;
+        font-size: 14px;
+    }
+
+    .manage-card {
+        background: var(--card-bg, #ffffff);
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 22px;
+    }
+
+    .section-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+    }
+
+    .section-heading h2 {
+        font-size: 19px;
+        margin: 0;
+    }
+
+    .section-description {
+        color: #64748b;
+        font-size: 13px;
+        margin-top: 6px;
+    }
+
+    .owner-count {
+        font-size: 13px;
+        color: #475569;
+        background: #f1f5f9;
+        padding: 6px 11px;
+        border-radius: 20px;
+    }
+
+    .user-preview .owner-row {
+        margin-bottom: 8px;
+    }
+
+    .owner-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 15px;
+        padding: 15px;
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 9px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+    }
+
+    .owner-info {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .owner-name {
+        font-weight: 600;
+    }
+
+    .owner-meta {
+        font-size: 13px;
+        color: #64748b;
+    }
+
+    .status-label {
+        font-size: 12px;
+        padding: 4px 9px;
+        border-radius: 20px;
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .status-inactive {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .action-button {
+        display: inline-block;
+        border: 0;
+        border-radius: 7px;
+        padding: 9px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+    }
+
+    .primary-button {
+        background: #2563eb;
+        color: white;
+    }
+
+    .primary-button:hover {
+        background: #1d4ed8;
+    }
+
+    .danger-button {
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+
+    .danger-button:hover {
+        background: #fecaca;
+    }
+
+    .secondary-button {
+        background: #f1f5f9;
+        color: #334155;
+    }
+
+    .expand-panel {
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 9px;
+        margin-top: 15px;
+    }
+
+    .expand-panel summary {
+        padding: 14px 16px;
+        cursor: pointer;
+        font-weight: 600;
+        color: #2563eb;
+        list-style-position: inside;
+    }
+
+    .expand-content {
+        padding: 16px;
+        border-top: 1px solid var(--border-color, #e2e8f0);
+    }
+
+    .empty-state {
+        padding: 22px;
+        text-align: center;
+        border: 1px dashed #cbd5e1;
+        border-radius: 9px;
+        color: #64748b;
+        font-size: 14px;
+    }
+
+    .owner-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 16px;
+    }
+
+    .action-button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .user-row {
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 9px;
+        margin-bottom: 10px;
+    }
+
+    .user-row summary {
+        padding: 15px;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        list-style-position: inside;
+    }
+
+    /* User Access */
+    .user-toolbar {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+    }
+
+    .user-search,
+    .user-sort {
+        padding: 10px 12px;
+        border: 1px solid var(--border-color, #cbd5e1);
+        border-radius: 7px;
+        font-size: 13px;
+        background: var(--input-bg, #ffffff);
+        color: inherit;
+    }
+
+    .user-search {
+        flex: 1;
+        min-width: 200px;
+    }
+
+    .user-sort {
+        cursor: pointer;
+    }
+
+    .user-search:focus,
+    .user-sort:focus {
+        outline: none;
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .user-email {
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .user-row {
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 9px;
+        margin-bottom: 9px;
+    }
+
+    .user-row summary {
+        padding: 12px 15px;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .role-badge {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .role-badge.regular-user {
+        background: #e0f2fe;
+        color: #0369a1;
+    }
+
+    .role-badge.viewer {
+        background: #f3e8ff;
+        color: #7e22ce;
+    }
+
+    .user-details {
+        padding: 13px 15px;
+        border-top: 1px solid var(--border-color, #e2e8f0);
+    }
+
+    .access-info {
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .access-info strong {
+        font-size: 12px;
+    }
+
+    .access-categories {
+        font-size: 12px;
+        color: #64748b;
+        margin-top: 4px;
+    }
+
+    .category-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin: 8px 0 14px;
+    }
+
+    .category-chip {
+        background: #eff6ff;
+        color: #1d4ed8;
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 11px;
+    }
+
+    .user-list-wrapper {
+        position: relative;
+        max-height: 215px;
+        overflow: hidden;
+    }
+
+    .user-list-wrapper.is-expanded {
+        max-height: none;
+        overflow: visible;
+    }
+
+    .user-preview-fade {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 65px;
+        background: linear-gradient(
+                to bottom,
+                transparent,
+                var(--card-bg, #ffffff)
+        );
+        pointer-events: none;
+    }
+
+    .user-list-wrapper.is-expanded .user-preview-fade {
+        display: none;
+    }
+
+    .view-all-link {
+        display: inline-block;
+        margin-top: 5px;
+        color: #2563eb;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .view-all-link:hover {
+        text-decoration: underline;
+    }
+
+    .no-search-results {
+        display: none;
+        padding: 16px;
+        text-align: center;
+        color: #64748b;
+        font-size: 13px;
+    }
+
+    .grant-access-form {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-top: 12px;
+    }
+
+    .grant-access-form input {
+        flex: 1;
+        min-width: 0;
+        padding: 10px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        font-size: 13px;
+        background: var(--input-bg, #ffffff);
+        color: inherit;
+    }
+
+    .grant-access-form input:focus {
+        outline: none;
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .owner-preview-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 14px;
+    }
+
+    .owner-preview-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 11px 13px;
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 8px;
+        flex-wrap: wrap;
+    }
+
+    .owner-preview-name {
+        font-weight: 600;
+        font-size: 14px;
+    }
+
+    .owner-preview-meta {
+        color: #64748b;
+        font-size: 12px;
+        margin-top: 4px;
+    }
+
+    .category-owner-table-wrapper {
+        width: 100%;
+        overflow-x: auto;
+    }
+
+    .category-owner-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 16px;
+    }
+
+    .category-owner-table th,
+    .category-owner-table td {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid var(--border-color, #e2e8f0);
+        font-size: 13px;
+        white-space: nowrap;
+    }
+
+    .category-owner-table th {
+        color: #64748b;
+        font-weight: 600;
+    }
+
+    .category-owner-actions {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .category-owner-actions a,
+    .category-owner-actions button {
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+    }
+
+    .category-owner-actions .remove-assignment-action {
+        border: 0;
+        padding: 0;
+        background: transparent;
+        color: #64748b;
+        text-decoration: underline;
+    }
+
+    .category-owner-actions .remove-assignment-action:hover {
+        color: #b91c1c;
+    }
+
+    .category-owner-actions form {
+        margin: 0;
+    }
+
+
+    @media (max-width: 600px) {
+        .grant-access-form {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .grant-access-form button {
+            width: 100%;
+        }
+    }
+
+
+    @media (max-width: 600px) {
+        .manage-card {
+            padding: 17px;
+        }
+
+        .owner-row {
+            align-items: flex-start;
+        }
+
+        .user-row summary {
+            align-items: flex-start;
+        }
+    }
+</style>
+
+<div class="manage-category">
+
+    <div class="manage-header">
+        <h1>Manage Category</h1>
+        <h2>{{ category.name }}</h2>
+        <p>{{ organization.name }}</p>
+
+        <a class="back-link"
+           href="{{ back_url }}" class="secondary-action">
+            ← Back
+        </a>
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert">{{ message }}</div>
+    {% endfor %}
+    {% endif %}
+
+
+    <!-- CATEGORY OWNERS -->
+    <section class="manage-card">
+
+        <div class="section-heading">
+            <div>
+                <h2>Category Owners</h2>
+                <p class="section-description">
+                    Manage Owners responsible for renewals in this category.
+                </p>
+            </div>
+
+            <span class="owner-count">
+            {{ active_owner_count }} / 3 active Owners
+        </span>
+        </div>
+
+        {% if assigned_owners %}
+
+        <div class="category-owner-table-wrapper">
+            <table class="category-owner-table">
+
+                <thead>
+                <tr>
+                    <th>Owner Ref</th>
+                    <th>Name</th>
+                    <th>Owner Type</th>
+                    <th>Email</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+
+                <tbody>
+                {% for assignment in assigned_owners %}
+                <tr>
+                    <td>{{ assignment.owner.owner_ref }}</td>
+
+                    <td>
+                        <strong>{{ assignment.owner.name }}</strong>
+                    </td>
+
+                    <td>
+                        {{ assignment.owner.owner_type.name|default:"-" }}
+                    </td>
+
+                    <td>
+                        {{ assignment.owner.primary_email|default:"-" }}
+                    </td>
+
+                    <td>
+                        {% if assignment.owner.is_active %}
+                        <span class="status-label">Active</span>
+                        {% else %}
+                        <span class="status-label status-inactive">
+                                Inactive
+                            </span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        <div class="category-owner-actions">
+
+                            <a
+                                    href="{% url 'owners:owner_edit' organization.id assignment.owner.id %}?next={{ request.get_full_path|urlencode }}"
+                            >
+                                Edit
+                            </a>
+
+                            <form
+                                    method="post"
+                                    action="{% url 'owners:category_remove_owner' organization.id category.id assignment.owner.id %}"
+                                    onsubmit="return confirm('Remove this Owner assignment from the category?');"
+                            >
+                                {% csrf_token %}
+
+                                <button
+                                        type="submit"
+                                        class="remove-assignment-action"
+                                >
+                                    Remove Assignment
+                                </button>
+                            </form>
+
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+
+            </table>
+        </div>
+
+        {% else %}
+
+        <div class="empty-state">
+            No category Owners have been assigned yet.
+        </div>
+
+        {% endif %}
+
+        <div class="owner-actions">
+
+            {% if active_owner_count < 3 %}
+            <a
+                    class="action-button primary-button"
+                    href="{% url 'owners:category_manage_owners' organization.id category.id %}"
+            >
+                + Add Owner
+            </a>
+            {% else %}
+            <span class="section-description">
+                Maximum of 3 active Owners reached.
+            </span>
+            {% endif %}
+
+        </div>
+
+    </section>
+
+
+    <!-- USER ACCESS -->
+    <section class="manage-card">
+
+        <div class="section-heading">
+            <h2>User Access</h2>
+            <span class="owner-count">
+            {{ users_with_access|length }} users
+        </span>
+        </div>
+
+        {% if users_with_access %}
+
+        <!-- Search and Role Filter -->
+        <div class="user-toolbar">
+
+            <input
+                    type="search"
+                    id="userSearch"
+                    class="user-search"
+                    placeholder="Search users..."
+                    aria-label="Search users"
+            >
+
+            <select
+                    id="userRoleFilter"
+                    class="user-sort"
+                    aria-label="Filter users by role"
+            >
+                <option value="all">All Roles</option>
+                <option value="regular_user">Regular Users</option>
+                <option value="viewer">Viewers</option>
+            </select>
+
+        </div>
+
+        <!-- User List -->
+        <div id="userListWrapper" class="user-list-wrapper">
+
+            <div id="userAccessList">
+
+                {% for membership in users_with_access %}
+
+                <details
+                        class="user-row"
+                        data-email="{{ membership.user.email|lower }}"
+                        data-role="{{ membership.role|lower }}"
+                >
+
+                    <summary>
+                            <span class="user-email">
+                                {{ membership.user.email }}
+                            </span>
+
+                        <span class="role-badge {% if membership.role == 'viewer' %}viewer{% else %}regular-user{% endif %}">
+                                {{ membership.role|title }}
+                            </span>
+                    </summary>
+
+                    <div class="user-details">
+
+                        <div class="access-info">
+
+                            <p>
+                                <strong>Access Type:</strong>
+                                {{ membership.access_type_label }}
+                            </p>
+
+                            <div class="access-categories">
+                                <strong>Accessible Categories</strong>
+
+                                <div class="category-list">
+                                    {% for accessible_category in membership.accessible_categories %}
+
+                                    <span class="category-chip">
+                                                {{ accessible_category.name }}
+                                            </span>
+
+                                    {% empty %}
+
+                                    <span>No active categories.</span>
+
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <form
+                                method="post"
+                                action="{% url 'owners:category_remove_user_access' organization.id category.id membership.id %}"
+                        >
+                            {% csrf_token %}
+
+                            <button
+                                    class="action-button danger-button"
+                                    type="submit"
+                            >
+                                Remove Access
+                            </button>
+                        </form>
+
+                    </div>
+
+                </details>
+
+                {% endfor %}
+
+            </div>
+
+            <div
+                    id="userPreviewFade"
+                    class="user-preview-fade"
+            ></div>
+
+        </div>
+
+        <div id="noSearchResults" class="no-search-results">
+            No users match your search.
+        </div>
+
+        <a
+                href="#"
+                id="toggleAllUsers"
+                class="view-all-link"
+                aria-expanded="false"
+        >
+            View all {{ users_with_access|length }} users →
+        </a>
+
+        {% else %}
+
+        <div class="empty-state">
+            No users currently have access to this category.
+        </div>
+
+        {% endif %}
+
+        <hr style="margin: 22px 0; border: 0; border-top: 1px solid var(--border-color, #e2e8f0);">
+
+        <!-- Grant Access -->
+        <div>
+            <h2 style="font-size: 17px; margin: 0;">
+                Grant Access to Users
+            </h2>
+
+            <form
+                    method="post"
+                    action="{% url 'owners:category_manage_access' organization.id category.id %}"
+                    class="grant-access-form"
+            >
+                {% csrf_token %}
+
+                <input
+                        type="text"
+                        id="user-identifier"
+                        name="identifier"
+                        placeholder="User ID, username or email address"
+                        aria-label="User ID, username or email address"
+                        required
+                >
+
+                <button
+                        class="action-button primary-button"
+                        type="submit"
+                >
+                    Grant Access
+                </button>
+
+            </form>
+        </div>
+
+    </section>
+
+
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+
+        const searchInput = document.getElementById("userSearch");
+        const roleFilter = document.getElementById("userRoleFilter");
+        const userList = document.getElementById("userAccessList");
+        const listWrapper = document.getElementById("userListWrapper");
+        const toggleLink = document.getElementById("toggleAllUsers");
+        const noResults = document.getElementById("noSearchResults");
+
+        if (!searchInput || !roleFilter || !userList || !listWrapper) {
+            return;
+        }
+
+        const users = Array.from(userList.querySelectorAll(".user-row"));
+
+        let manuallyExpanded = false;
+
+        function updateUserList() {
+
+            const searchTerm = searchInput.value.trim().toLowerCase();
+            const selectedRole = roleFilter.value;
+
+            const hasActiveFilter =
+                searchTerm !== "" || selectedRole !== "all";
+
+            let visibleCount = 0;
+
+            users.forEach(user => {
+
+                const email = user.dataset.email || "";
+                const role = user.dataset.role || "";
+
+                const matchesSearch =
+                    email.includes(searchTerm) ||
+                    role.includes(searchTerm);
+
+                const matchesRole =
+                    selectedRole === "all" ||
+                    role === selectedRole;
+
+                const shouldShow = matchesSearch && matchesRole;
+
+                user.style.display = shouldShow ? "" : "none";
+
+                if (shouldShow) {
+                    visibleCount++;
+                }
+            });
+
+            const expanded = hasActiveFilter || manuallyExpanded;
+
+            listWrapper.classList.toggle("is-expanded", expanded);
+
+            if (noResults) {
+                noResults.style.display =
+                    visibleCount === 0 ? "block" : "none";
+            }
+
+            if (toggleLink) {
+
+                toggleLink.style.display =
+                    users.length > 3 && !hasActiveFilter ? "inline-block" : "none";
+
+                toggleLink.textContent = manuallyExpanded
+                    ? "Show less"
+                    : `View all ${users.length} users →`;
+
+                toggleLink.setAttribute(
+                    "aria-expanded",
+                    expanded ? "true" : "false"
+                );
+            }
+        }
+
+        searchInput.addEventListener("input", updateUserList);
+        roleFilter.addEventListener("change", updateUserList);
+
+        if (toggleLink) {
+
+            toggleLink.addEventListener("click", function (event) {
+
+                event.preventDefault();
+
+                manuallyExpanded = !manuallyExpanded;
+
+                updateUserList();
+            });
+        }
+
+        updateUserList();
+
+    });
+</script>
+{% endblock %}

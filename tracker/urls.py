@@ -1,4 +1,3 @@
-
 from django.urls import path
 
 from . import views
@@ -43,6 +42,11 @@ urlpatterns = [
         name='item_detail',
     ),
     path(
+        'organizations/<int:organization_id>/items/<uuid:pk>/activity-export/',
+        views.item_activity_export_excel,
+        name='item_activity_export_excel',
+    ),
+    path(
         'organizations/<int:organization_id>/items/<uuid:pk>/edit/',
         views.item_edit,
         name='item_edit',
@@ -76,5 +80,25 @@ urlpatterns = [
         'organizations/<int:organization_id>/audit-logs/',
         views.audit_log_list,
         name='audit_log_list',
+    ),
+    path(
+        'audit-logs/export/csv/',
+        views.audit_log_export_csv,
+        name='audit_log_export_csv',
+    ),
+    path(
+        'organizations/<int:organization_id>/audit-logs/export/csv/',
+        views.audit_log_export_csv,
+        name='audit_log_export_csv_org',
+    ),
+    path(
+        'organizations/<int:organization_id>/category-management/',
+        views.category_management,
+        name='category_management',
+    ),
+    path(
+        'organizations/<int:organization_id>/category-management/<int:membership_id>/update-access/',
+        views.update_category_access,
+        name='update_category_access',
     ),
 ]

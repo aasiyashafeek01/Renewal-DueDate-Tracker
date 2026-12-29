@@ -4,84 +4,310 @@
 {% block title %}{{ report_title|default:"Renewal Due Report" }}{% endblock %}
 
 {% block content %}
+<style>
+    .report-filter-form {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: flex-end;
+        gap: 10px;
+        width: 100%;
+    }
+
+    .report-filter-field {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .report-filter-field label {
+        display: block;
+        margin-bottom: 5px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .report-filter-field input,
+    .report-filter-field select {
+        width: 100%;
+        min-width: 0;
+        height: 36px;
+        padding: 5px 7px;
+        font-size: 12px;
+    }
+
+    .report-filter-submit {
+        flex: 0 0 auto;
+    }
+
+    .report-filter-submit button {
+        height: 36px;
+        padding: 0 12px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    @media (max-width: 1000px) {
+        .report-filter-form {
+            flex-wrap: wrap;
+        }
+
+        .report-filter-field {
+            flex: 1 1 180px;
+        }
+    }
+
+    @media (max-width: 600px) {
+        .report-filter-field {
+            flex: 1 1 100%;
+        }
+
+        .report-filter-submit,
+        .report-filter-submit button {
+            width: 100%;
+        }
+    }
+</style>
 <div class="report-page">
 
+    <!-- Page Heading -->
     <div class="report-page-heading">
         <div>
             <a class="report-back-link"
                href="{% url 'reports:home' organization.id %}">
                 ← Back to Reports
             </a>
+
             <h1>{{ report_title|default:"Renewal Due Report" }}</h1>
             <p>{{ organization.name }}</p>
         </div>
     </div>
 
+    <!-- Report Filters -->
     <section class="report-filter-panel">
         <h2>Report Filters</h2>
 
-        <form method="get" class="report-filter-form">
+        {% if report_title %}
+            <!-- HR Document Expiry Report: preserve existing filters -->
+            <form method="get" class="report-filter-form">
 
-            <div class="report-filter-field">
-                <label for="category_id">Category</label>
-                <select name="category_id" id="category_id">
-                    <option value="">All Categories</option>
-                    {% for category in categories %}
-                        <option value="{{ category.id }}"
-                            {% if selected_category_id == category.id|stringformat:"s" %}
-                                selected
-                            {% endif %}>
-                            {{ category.name }}
+                <div class="report-filter-field">
+                    <label for="category_id">Category</label>
+                    <select name="category_id" id="category_id">
+                        <option value="">All Categories</option>
+
+                        {% for category in categories %}
+                            <option value="{{ category.id }}"
+                                {% if selected_category_id == category.id|stringformat:"s" %}
+                                    selected
+                                {% endif %}>
+                                {{ category.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="report-filter-field">
+                    <label for="days">Due within (days)</label>
+                    <input
+                        type="number"
+                        name="days"
+                        id="days"
+                        min="1"
+                        max="3650"
+                        value="{{ days }}"
+                        required
+                    >
+                </div>
+
+                <div class="report-filter-submit">
+                    <button type="submit" class="primary-action">
+                        Generate Report
+                    </button>
+                </div>
+
+            </form>
+
+        {% else %}
+            <!-- Renewal Due Report: new filters -->
+            <form method="get" class="report-filter-form">
+
+                <div class="report-filter-field">
+                    <label for="period">Period</label>
+                    <select name="period" id="period">
+                        <option value="next_7_days"
+                            {% if period == "next_7_days" %}selected{% endif %}>
+                            Next 7 days
                         </option>
-                    {% endfor %}
-                </select>
-            </div>
 
-            <div class="report-filter-field">
-                <label for="days">Due within (days)</label>
-                <input type="number" name="days" id="days"
-                       min="1" max="3650" value="{{ days }}" required>
-            </div>
+                        <option value="this_month"
+                            {% if period == "this_month" %}selected{% endif %}>
+                            This month
+                        </option>
 
-            <div class="report-filter-submit">
-                <button type="submit" class="primary-action">
-                    Generate Report
-                </button>
-            </div>
+                        <option value="next_month"
+                            {% if period == "next_month" %}selected{% endif %}>
+                            Next month
+                        </option>
 
-        </form>
+                        <option value="this_year"
+                            {% if period == "this_year" %}selected{% endif %}>
+                            This year
+                        </option>
+
+                        <option value="custom"
+                            {% if period == "custom" %}selected{% endif %}>
+                            Custom
+                        </option>
+                    </select>
+                </div>
+
+                {% if period == "custom" %}
+                    <div class="report-filter-field">
+                        <label for="days">Within (days)</label>
+                        <input
+                            type="number"
+                            name="days"
+                            id="days"
+                            min="1"
+                            max="3650"
+                            value="{{ days }}"
+                            required
+                        >
+                    </div>
+                {% endif %}
+
+                <div class="report-filter-field">
+                    <label for="category_id">Category</label>
+                    <select name="category_id" id="category_id">
+                        <option value="">All Categories</option>
+
+                        {% for category in categories %}
+                            <option value="{{ category.id }}"
+                                {% if selected_category_id == category.id|stringformat:"s" %}
+                                    selected
+                                {% endif %}>
+                                {{ category.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="report-filter-field">
+                    <label for="search">Search</label>
+                    <input
+                        type="search"
+                        name="search"
+                        id="search"
+                        value="{{ search }}"
+                        placeholder="Item or reference number"
+                    >
+                </div>
+
+                <div class="report-filter-field">
+                    <label for="owner_id">Owner</label>
+                    <select name="owner_id" id="owner_id">
+                        <option value="">All Owners</option>
+
+                        {% for owner in owners %}
+                            <option value="{{ owner.id }}"
+                                {% if selected_owner_id == owner.id|stringformat:"s" %}
+                                    selected
+                                {% endif %}>
+                                {{ owner.name }} ({{ owner.owner_ref }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="report-filter-field">
+                    <label for="sort_order">Due Date Order</label>
+                    <select name="sort_order" id="sort_order">
+                        <option value="asc"
+                            {% if sort_order == "asc" %}selected{% endif %}>
+                            Earliest first
+                        </option>
+
+                        <option value="desc"
+                            {% if sort_order == "desc" %}selected{% endif %}>
+                            Latest first
+                        </option>
+                    </select>
+                </div>
+
+                <div class="report-filter-submit">
+                    <button type="submit" class="primary-action">
+                        Generate Report
+                    </button>
+                </div>
+
+            </form>
+        {% endif %}
     </section>
 
+    <!-- Report Results -->
     <section class="report-section">
+
         <div class="report-section-heading">
             <div>
                 <h2>Report Results</h2>
-                <p>Showing active items due within {{ days }} days.</p>
+
+                {% if report_title %}
+                    <p>
+                        Showing active items due within {{ days }} days.
+                    </p>
+                {% else %}
+                    <p>
+                        Showing active items due from
+                        {{ start_date|date:"d M Y" }} to
+                        {{ end_date|date:"d M Y" }}.
+                    </p>
+                {% endif %}
             </div>
 
             <div class="report-heading-actions no-print">
-                <a class="secondary-action"
-                   href="{% url export_url_name organization.id %}?days={{ days }}{% if selected_category_id %}&category_id={{ selected_category_id }}{% endif %}">
-                    Export CSV
-                </a>
-                <button type="button" class="primary-action"
-                        onclick="window.print()">
+
+                {% if report_title %}
+                    <!-- Existing HR export parameters -->
+                    <a class="secondary-action"
+                       href="{% url export_url_name organization.id %}?days={{ days }}{% if selected_category_id %}&category_id={{ selected_category_id }}{% endif %}">
+                        Export CSV
+                    </a>
+                {% else %}
+                    <!-- Renewal Due export retains all selected filters -->
+                    <a class="secondary-action"
+                       href="{% url export_url_name organization.id %}{% if export_query %}?{{ export_query }}{% endif %}">
+                        Export CSV
+                    </a>
+                {% endif %}
+
+                <button
+                    type="button"
+                    class="primary-action"
+                    onclick="window.print()"
+                >
                     Print Report
                 </button>
+
             </div>
         </div>
 
         {% if items %}
+
             <div class="report-table-wrapper">
                 <table class="report-table">
+
                     <thead>
                         <tr>
                             <th>Item Name</th>
                             <th>Category</th>
                             <th>Reference Number</th>
                             <th>Owner</th>
-                            <th>Owner Email</th>
                             <th>Due Date</th>
+
+                            {% if show_days_remaining %}
+                                <th>Days Remaining</th>
+                            {% endif %}
+
                             {% if show_cost_column %}
                                 <th>Renewal Cost</th>
                             {% endif %}
@@ -91,12 +317,40 @@
                     <tbody>
                         {% for item in items %}
                             <tr>
-                                <td class="report-item-name">{{ item.item_name }}</td>
-                                <td>{{ item.category.name }}</td>
-                                <td>{{ item.reference_number|default:"-" }}</td>
-                                <td>{{ item.owner_name|default:"-" }}</td>
-                                <td>{{ item.owner_email|default:"-" }}</td>
-                                <td>{{ item.due_date|date:"d M Y" }}</td>
+
+                                <td class="report-item-name">
+                                    {{ item.item_name }}
+                                </td>
+
+                                <td>
+                                    {{ item.category.name }}
+                                </td>
+
+                                <td>
+                                    {{ item.reference_number|default:"-" }}
+                                </td>
+
+                                <td>
+                                    <div class="report-item-name">
+                                        {{ item.owner_name|default:"-" }}
+                                    </div>
+
+                                    {% if item.owner_email %}
+                                        <div class="report-secondary-text">
+                                            {{ item.owner_email }}
+                                        </div>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {{ item.due_date|date:"d M Y" }}
+                                </td>
+
+                                {% if show_days_remaining %}
+                                    <td>
+                                        {{ item.days_remaining }}
+                                    </td>
+                                {% endif %}
 
                                 {% if show_cost_column %}
                                     <td>
@@ -108,17 +362,25 @@
                                         {% endif %}
                                     </td>
                                 {% endif %}
+
                             </tr>
                         {% endfor %}
                     </tbody>
+
                 </table>
             </div>
+
         {% else %}
+
             <div class="report-empty-state">
                 <h3>No matching records</h3>
-                <p>No upcoming records were found for the selected filters.</p>
+                <p>
+                    No upcoming records were found for the selected filters.
+                </p>
             </div>
+
         {% endif %}
+
     </section>
 
 </div>

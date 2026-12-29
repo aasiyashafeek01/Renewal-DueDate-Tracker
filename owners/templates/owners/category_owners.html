@@ -1,0 +1,280 @@
+{% extends 'base.html' %}
+
+{% block title %}Category Owners | {{ organization.name }}{% endblock %}
+
+{% block content %}
+<div class="manage-category">
+    <div class="manage-header">
+        <h1>Category Owners</h1>
+        <h2>{{ category.name }}</h2>
+        <p>{{ organization.name }}</p>
+
+        <a class="back-link"
+           href="{% url 'owners:category_manage' organization.id category.id %}">
+            ← Back to Manage Category
+        </a>
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert">{{ message }}</div>
+    {% endfor %}
+    {% endif %}
+
+    <section class="manage-card">
+        <div class="section-heading">
+            <div>
+                <h2>Assigned Owners</h2>
+                <p class="section-description">
+                    Manage the Owners responsible for this category.
+                </p>
+            </div>
+
+            <span class="owner-count">
+                {{ active_owner_count }} / 3 active owners
+            </span>
+        </div>
+
+        {% for assignment in assigned_owners %}
+        <div class="owner-row">
+            <div class="owner-info">
+                    <span class="owner-name">
+                        {{ assignment.owner.name }}
+                    </span>
+
+                <span class="owner-meta">
+                        {{ assignment.owner.owner_ref }}
+                        · {{ assignment.owner.owner_type.name|default:"No type" }}
+                    </span>
+
+                <span class="owner-meta">
+                        {{ assignment.owner.primary_email|default:"No email" }}
+                    </span>
+
+                {% if assignment.owner.is_active %}
+                <span class="status-label">Active</span>
+                {% else %}
+                <span class="status-label status-inactive">Inactive</span>
+                {% endif %}
+            </div>
+
+            <div class="owner-actions">
+                <a class="action-button secondary-button"
+                   href="{% url 'owners:owner_edit' organization.id assignment.owner.id %}?next={% url 'owners:category_owners' organization.id category.id %}">
+                    Edit
+                </a>
+
+                <form method="post"
+                      action="{% url 'owners:category_remove_owner' organization.id category.id assignment.owner.id %}">
+                    {% csrf_token %}
+                    <button class="action-button danger-button"
+                            type="submit"
+                            onclick="return confirm('Remove this Owner from the category? The Owner record will not be deleted.');">
+                        Remove
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% empty %}
+        <div class="empty-state">
+            No category-level owners have been assigned yet.
+        </div>
+        {% endfor %}
+
+        <div class="owner-actions">
+            {% if active_owner_count < 3 %}
+            <a class="action-button primary-button"
+               href="{% url 'owners:owner_create' organization.id %}?category_owner=1&amp;category_id={{ category.id }}&amp;next={% url 'owners:category_owners' organization.id category.id %}">
+                + Add Owner
+            </a>
+            {% else %}
+            <button class="action-button secondary-button"
+                    type="button"
+                    disabled
+                    title="The maximum of three active owners has been reached.">
+                + Add Owner
+            </button>
+            {% endif %}
+        </div>
+    </section>
+</div>
+
+<style>
+    .manage-category {
+        max-width: 1050px;
+        margin: 30px auto;
+        padding: 0 20px 40px;
+    }
+
+    .manage-header {
+        margin-bottom: 28px;
+    }
+
+    .manage-header h1 {
+        font-size: 28px;
+        margin-bottom: 8px;
+    }
+
+    .manage-header h2 {
+        font-size: 19px;
+        margin-bottom: 5px;
+    }
+
+    .manage-header p {
+        color: #64748b;
+        margin-bottom: 14px;
+    }
+
+    .back-link {
+        color: #2563eb;
+        text-decoration: none;
+        font-size: 14px;
+    }
+
+    .manage-card {
+        background: var(--card-bg, #ffffff);
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 12px;
+        padding: 24px;
+    }
+
+    .section-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+    }
+
+    .section-heading h2 {
+        font-size: 19px;
+        margin: 0;
+    }
+
+    .section-description {
+        color: #64748b;
+        font-size: 13px;
+        margin-top: 6px;
+    }
+
+    .owner-count {
+        font-size: 13px;
+        color: #475569;
+        background: #f1f5f9;
+        padding: 6px 11px;
+        border-radius: 20px;
+    }
+
+    .owner-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 15px;
+        padding: 15px;
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 9px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+    }
+
+    .owner-info {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .owner-name {
+        font-weight: 600;
+    }
+
+    .owner-meta {
+        font-size: 13px;
+        color: #64748b;
+    }
+
+    .status-label {
+        font-size: 12px;
+        padding: 4px 9px;
+        border-radius: 20px;
+        background: #dcfce7;
+        color: #166534;
+        width: fit-content;
+    }
+
+    .status-inactive {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .action-button {
+        display: inline-block;
+        border: 0;
+        border-radius: 7px;
+        padding: 9px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+    }
+
+    .primary-button {
+        background: #2563eb;
+        color: white;
+    }
+
+    .secondary-button {
+        background: #f1f5f9;
+        color: #334155;
+    }
+
+    .danger-button {
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+
+    .owner-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 16px;
+    }
+
+    .owner-actions form {
+        margin: 0;
+    }
+
+    .action-button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .empty-state {
+        padding: 22px;
+        text-align: center;
+        border: 1px dashed #cbd5e1;
+        border-radius: 9px;
+        color: #64748b;
+        font-size: 14px;
+    }
+
+    .alert {
+        padding: 12px 15px;
+        border-radius: 8px;
+        margin-bottom: 12px;
+        background: #eff6ff;
+        color: #1e40af;
+    }
+
+    @media (max-width: 600px) {
+        .manage-card {
+            padding: 17px;
+        }
+
+        .owner-row {
+            align-items: flex-start;
+        }
+    }
+</style>
+{% endblock %}

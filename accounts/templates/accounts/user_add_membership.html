@@ -71,11 +71,7 @@
         <form method="post">
             {% csrf_token %}
 
-
-            <form method="post">
-                {% csrf_token %}
-
-                {{ membership_form.user_id }}
+            {{ membership_form.user_id }}
 
                 {% if membership_form.non_field_errors %}
                 <div class="field-errors">

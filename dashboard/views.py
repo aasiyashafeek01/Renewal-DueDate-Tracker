@@ -3,6 +3,7 @@ from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 
 from organizations.models import Organization, OrganizationMembership
+from organizations.permissions import get_permitted_categories
 from tracker.models import RenewalItem
 from reports.services import get_upcoming_renewals
 
@@ -67,14 +68,23 @@ def organization_dashboard(request, organization_id):
 
     today = timezone.localdate()
 
+    permitted_categories = get_permitted_categories(
+        user,
+        organization,
+        include_inactive=True,
+    )
+
     active_items = RenewalItem.objects.filter(
         organization=organization,
         status='active',
+        category__in=permitted_categories,
     )
 
     upcoming_items = get_upcoming_renewals(
         organization,
         days=30,
+        permitted_categories=permitted_categories,
+        user=user,
     )
 
     overdue_items = active_items.filter(
@@ -83,6 +93,7 @@ def organization_dashboard(request, organization_id):
 
     recent_items = RenewalItem.objects.filter(
         organization=organization,
+        category__in=permitted_categories,
     ).select_related('category').order_by('-created_at')[:5]
 
     return render(request, 'dashboard/organization_dashboard.html', {

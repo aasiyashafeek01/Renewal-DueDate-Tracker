@@ -55,4 +55,39 @@ urlpatterns = [
         views.owner_type_delete,
         name='owner_type_delete',
     ),
+    path(
+        'organizations/<int:organization_id>/categories/<int:category_id>/owners/',
+        views.category_owners,
+        name='category_owners',
+    ),
+    path(
+        'organizations/<int:organization_id>/categories/<int:category_id>/manage/',
+        views.category_manage,
+        name='category_manage',
+    ),
+    path(
+        'organizations/<int:organization_id>/categories/<int:category_id>/manage/owners/',
+        views.category_manage_owners,
+        name='category_manage_owners',
+    ),
+    path(
+        'organizations/<int:organization_id>/categories/<int:category_id>/manage/access/',
+        views.category_manage_access,
+        name='category_manage_access',
+    ),
+    path(
+        'organizations/<int:organization_id>/categories/<int:category_id>/manage/owners/<int:owner_id>/remove/',
+        views.category_remove_owner,
+        name='category_remove_owner',
+    ),
+    path(
+        'organizations/<int:organization_id>/categories/<int:category_id>/manage/access/<int:membership_id>/remove/',
+        views.category_remove_user_access,
+        name='category_remove_user_access',
+    ),
+    path(
+        "organizations/<int:organization_id>/company-owners/<int:owner_id>/remove/",
+        views.remove_organization_owner,
+        name="organization_owner_remove",
+    ),
 ]

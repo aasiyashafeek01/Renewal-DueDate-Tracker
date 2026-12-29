@@ -1,0 +1,283 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Add Category Owner | {{ organization.name }}{% endblock %}
+
+{% block content %}
+<style>
+    .add-owner-page {
+        max-width: 850px;
+        margin: 30px auto;
+        padding: 0 20px 40px;
+    }
+
+    .add-owner-card {
+        background: var(--card-bg, #fff);
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 20px;
+    }
+
+    .add-owner-card h2 {
+        font-size: 18px;
+        margin: 0 0 8px;
+    }
+
+    .section-description {
+        color: #64748b;
+        font-size: 13px;
+        margin-bottom: 18px;
+    }
+
+    .owner-search-form {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .owner-search-form input {
+        flex: 1;
+        min-width: 220px;
+        padding: 10px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        background: var(--input-bg, #fff);
+        color: inherit;
+    }
+
+    .owner-result {
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 8px;
+        padding: 15px;
+        margin-top: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 15px;
+        flex-wrap: wrap;
+    }
+
+    .owner-result-info {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .owner-meta {
+        color: #64748b;
+        font-size: 12px;
+    }
+
+    .primary-button {
+        background: #2563eb;
+        color: white;
+        border: 0;
+        border-radius: 7px;
+        padding: 10px 15px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+    }
+
+    .primary-button:hover {
+        background: #1d4ed8;
+    }
+
+    .secondary-link {
+        color: #2563eb;
+        text-decoration: none;
+        font-size: 13px;
+    }
+
+    .form-fields-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    .form-field label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 6px;
+    }
+
+    .form-field input,
+    .form-field select {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .form-field input[type="checkbox"] {
+        width: 15px;
+        height: 15px;
+        margin: 0 6px 0 0;
+        vertical-align: middle;
+    }
+
+    .field-help {
+        display: block;
+        color: #64748b;
+        font-size: 12px;
+        margin-top: 5px;
+    }
+
+    .field-errors,
+    .form-error-summary {
+        color: #b91c1c;
+        font-size: 12px;
+        margin-top: 5px;
+    }
+
+    .form-actions {
+        margin-top: 20px;
+    }
+
+    .alert {
+        padding: 12px 15px;
+        border-radius: 8px;
+        margin-bottom: 12px;
+        background: #eff6ff;
+        color: #1e40af;
+    }
+
+    @media (max-width: 600px) {
+        .form-fields-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .add-owner-card {
+            padding: 17px;
+        }
+    }
+</style>
+
+<div class="add-owner-page">
+
+    <h1>Add Category Owner</h1>
+    <p>{{ organization.name }} · {{ category.name }}</p>
+
+    <p>
+        <a class="secondary-link"
+           href="{% url 'owners:category_manage' organization.id category.id %}">
+            ← Back to Category Manage
+        </a>
+    </p>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Find existing owner -->
+    <section class="add-owner-card">
+        <h2>Use an Existing Owner</h2>
+
+        <p class="section-description">
+            Search for an existing eligible owner using their email address.
+        </p>
+
+        <form method="get" class="owner-search-form">
+            <input
+                type="email"
+                name="email"
+                value="{{ search_email }}"
+                placeholder="Enter owner's email address"
+                required
+            >
+
+            <button type="submit" class="primary-button">
+                Find Owner
+            </button>
+        </form>
+
+        {% if search_email %}
+            {% for owner in matching_owners %}
+                <div class="owner-result">
+                    <div class="owner-result-info">
+                        <strong>{{ owner.name }}</strong>
+                        <span class="owner-meta">
+                            {{ owner.owner_ref }} ·
+                            {{ owner.owner_type.name }}
+                        </span>
+                        <span class="owner-meta">
+                            {{ owner.primary_email }}
+                        </span>
+                    </div>
+
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="assign">
+                        <input type="hidden" name="owner_id" value="{{ owner.id }}">
+
+                        <button type="submit" class="primary-button">
+                            Assign to Category
+                        </button>
+                    </form>
+                </div>
+            {% empty %}
+                <p class="section-description">
+                    No eligible existing owner found with this email.
+                    You can create a new owner below.
+                </p>
+            {% endfor %}
+        {% endif %}
+    </section>
+
+    <!-- Create new owner -->
+    <section class="add-owner-card">
+        <h2>Create a New Owner</h2>
+
+        <p class="section-description">
+            Enter the owner's details. This owner will automatically be
+            marked as eligible for category-level ownership and assigned
+            to this category.
+        </p>
+
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create">
+
+            {% if owner_form.non_field_errors %}
+                <div class="form-error-summary">
+                    {{ owner_form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="form-fields-grid">
+                {% for field in owner_form %}
+                    <div class="form-field">
+                        <label for="{{ field.id_for_label }}">
+                            {{ field.label }}
+                        </label>
+
+                        {{ field }}
+
+                        {% if field.help_text %}
+                            <small class="field-help">
+                                {{ field.help_text }}
+                            </small>
+                        {% endif %}
+
+                        {% if field.errors %}
+                            <div class="field-errors">
+                                {{ field.errors }}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="primary-button">
+                    Create and Assign Owner
+                </button>
+            </div>
+        </form>
+    </section>
+
+</div>
+{% endblock %}

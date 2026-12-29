@@ -3,12 +3,12 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_http_methods,require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
-from tracker.models import AuditLog
-from tracker.views import can_manage_categories, get_accessible_organizations
 from organizations.models import Organization, OrganizationMembership
-
+from owners.models import CategoryOwner, OrganizationOwner
+from tracker.models import AuditLog, Category, RenewalItem
+from tracker.views import can_manage_categories, get_accessible_organizations
 from .forms import (
     CategoryNotificationContactForm,
     ItemContactPreferenceForm,
@@ -83,41 +83,239 @@ def _contact_snapshot(contact):
 
 @login_required
 def notification_settings(request, organization_id):
-    organization = _get_managed_organization(request.user, organization_id)
+    organization = _get_managed_organization(
+        request.user,
+        organization_id,
+    )
+
     schedule = _ensure_org_schedule(organization)
 
-    contacts_qs = (
-        NotificationContact.objects.filter(organization=organization)
-        .select_related('preference', 'category', 'renewal_item')
-        .order_by('level', 'name', 'email')
+    # Load notification contacts.
+    contacts = list(
+        NotificationContact.objects.filter(
+            organization=organization,
+        ).select_related(
+            "preference",
+            "category",
+            "renewal_item",
+        )
     )
-    contacts = list(contacts_qs)
-    created_missing = False
+
+    # Ensure every contact has a notification preference.
     for contact in contacts:
-        try:
-            _ = contact.preference
-        except NotificationPreference.DoesNotExist:
-            NotificationPreference.objects.get_or_create(contact=contact)
-            created_missing = True
+        NotificationPreference.objects.get_or_create(
+            contact=contact,
+        )
 
-    if created_missing:
-        # Re-fetch so select_related populates contact.preference without stale cached None.
-        contacts = list(contacts_qs)
+    # Refresh contacts with their preferences.
+    contacts = list(
+        NotificationContact.objects.filter(
+            organization=organization,
+        ).select_related(
+            "preference",
+            "category",
+            "renewal_item",
+        )
+    )
 
-    org_contacts = [c for c in contacts if c.level == 'organization']
-    category_contacts = [c for c in contacts if c.level == 'category']
-    item_contacts = [c for c in contacts if c.level == 'item']
-    active_org_contact_count = sum(1 for c in org_contacts if c.is_active)
+    # Index contacts for matching with Owner assignments.
+    contact_map = {}
 
-    return render(request, 'notifications/settings.html', {
-        'organization': organization,
-        'role': _get_navigation_role(request.user, organization),
-        'schedule': schedule,
-        'org_contacts': org_contacts,
-        'category_contacts': category_contacts,
-        'item_contacts': item_contacts,
-        'active_org_contact_count': active_org_contact_count,
-    })
+    for contact in contacts:
+        key = (
+            contact.level,
+            contact.category_id,
+            contact.renewal_item_id,
+            (contact.email or "").strip().lower(),
+        )
+        contact_map[key] = contact
+
+    def get_owner_contact(
+        level,
+        owner,
+        category_id=None,
+        item_id=None,
+    ):
+        if not owner.primary_email:
+            return None
+
+        key = (
+            level,
+            category_id,
+            item_id,
+            owner.primary_email.strip().lower(),
+        )
+
+        return contact_map.get(key)
+
+    # Company-level Owners.
+    organization_assignments = (
+        OrganizationOwner.objects
+        .filter(organization=organization)
+        .select_related(
+            "owner",
+            "owner__owner_type",
+        )
+        .order_by("owner__name")
+    )
+
+    org_owner_rows = []
+
+    for assignment in organization_assignments:
+        owner = assignment.owner
+
+        org_owner_rows.append({
+            "owner": owner,
+            "contact": get_owner_contact(
+                "organization",
+                owner,
+            ),
+        })
+
+    # Identify contacts already represented by assigned Owners.
+    assigned_org_contact_ids = {
+        row["contact"].pk
+        for row in org_owner_rows
+        if row["contact"] is not None
+    }
+
+    # Keep existing organization-level contacts visible.
+    org_contact_rows = [
+        contact
+        for contact in contacts
+        if (
+            contact.level == "organization"
+            and contact.pk not in assigned_org_contact_ids
+        )
+    ]
+
+    # Count active assigned Owners and active unassigned contacts.
+    active_assigned_owner_count = sum(
+        1
+        for row in org_owner_rows
+        if row["owner"].is_active
+    )
+
+    active_org_contact_count = sum(
+        1
+        for contact in org_contact_rows
+        if contact.is_active
+    )
+
+    active_org_owner_count = (
+        active_assigned_owner_count
+        + active_org_contact_count
+    )
+
+    # Category-level Owners.
+    categories = (
+        Category.objects
+        .filter(
+            organization=organization,
+            is_active=True,
+        )
+        .order_by("name")
+    )
+
+    category_groups = {
+        category.id: {
+            "category": category,
+            "rows": [],
+            "active_owner_count": 0,
+            "total_owner_count": 0,
+        }
+        for category in categories
+    }
+
+    category_assignments = (
+        CategoryOwner.objects
+        .filter(category__organization=organization)
+        .select_related(
+            "category",
+            "owner",
+            "owner__owner_type",
+        )
+        .order_by(
+            "category__name",
+            "owner__name",
+        )
+    )
+
+    for assignment in category_assignments:
+        category_id = assignment.category_id
+        owner = assignment.owner
+
+        group = category_groups.get(category_id)
+
+        if group is None:
+            continue
+
+        group["rows"].append({
+            "owner": owner,
+            "contact": get_owner_contact(
+                "category",
+                owner,
+                category_id=category_id,
+            ),
+        })
+
+        group["total_owner_count"] += 1
+
+        if owner.is_active:
+            group["active_owner_count"] += 1
+
+    category_owner_groups = list(category_groups.values())
+
+    # Document-level Owners.
+    item_assignments = (
+        RenewalItem.objects
+        .filter(
+            organization=organization,
+            owner__isnull=False,
+        )
+        .select_related(
+            "owner",
+            "owner__owner_type",
+            "category",
+        )
+        .order_by("item_name")
+    )
+
+    item_owner_rows = []
+
+    for item in item_assignments:
+        owner = item.owner
+
+        item_owner_rows.append({
+            "item": item,
+            "owner": owner,
+            "contact": get_owner_contact(
+                "item",
+                owner,
+                item_id=item.pk,
+            ),
+        })
+
+    return render(
+        request,
+        "notifications/settings.html",
+        {
+            "organization": organization,
+            "role": _get_navigation_role(
+                request.user,
+                organization,
+            ),
+            "schedule": schedule,
+            "org_owner_rows": org_owner_rows,
+            "org_contact_rows": org_contact_rows,
+            "category_owner_groups": category_owner_groups,
+            "item_owner_rows": item_owner_rows,
+            "active_org_owner_count": active_org_owner_count,
+        },
+    )
+
+
+
 
 
 @login_required

@@ -1,113 +1,692 @@
+
 {% extends 'base.html' %}
 
 {% block title %}Owners | {{ organization.name }}{% endblock %}
 
 {% block content %}
-<div class="dashboard-page">
-    <div class="dashboard-header">
+
+<style>
+
+.owners-page {
+    max-width: 1500px;
+    margin: 0 auto;
+    color: var(--bs-body-color);
+}
+
+.owners-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 26px;
+}
+
+.owners-header h1 {
+    font-size: 1.7rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+}
+
+.owners-subtitle {
+    color: var(--bs-secondary-color);
+    margin: 0;
+    font-size: 0.94rem;
+}
+
+.owners-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.owners-panel {
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 12px;
+    margin-bottom: 22px;
+    overflow: hidden;
+}
+
+.owners-panel-header {
+    padding: 17px 20px;
+    border-bottom: 1px solid var(--bs-border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.owners-panel-header h2 {
+    font-size: 1.05rem;
+    font-weight: 650;
+    margin: 0;
+}
+
+.owners-panel-body {
+    padding: 20px;
+}
+
+.company-owner-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.company-owner-item {
+    border: 1px solid var(--bs-border-color);
+    border-radius: 9px;
+    padding: 12px 15px;
+    min-width: 220px;
+    flex: 1 1 220px;
+}
+
+.company-owner-name {
+    font-weight: 650;
+    margin-bottom: 4px;
+}
+
+.company-owner-ref {
+    color: var(--bs-secondary-color);
+    font-size: 0.8rem;
+    font-family: monospace;
+}
+
+.company-owner-status {
+    margin-top: 9px;
+}
+
+.owners-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 22px;
+}
+
+.owners-shortcut {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 17px 19px;
+    min-width: 0;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 10px;
+    color: inherit;
+    text-decoration: none;
+    background: var(--bs-body-bg);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.owners-shortcut:hover {
+    border-color: var(--bs-primary);
+    color: inherit;
+    transform: translateY(-1px);
+}
+
+.owners-shortcut-icon {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-primary);
+    font-size: 1.1rem;
+    flex-shrink: 0;
+}
+
+.owners-shortcut-title {
+    font-weight: 650;
+    margin-bottom: 3px;
+}
+
+.owners-shortcut-description {
+    color: var(--bs-secondary-color);
+    font-size: 0.82rem;
+    margin: 0;
+}
+
+/* Search and Filters - matching Reports filters */
+.owners-filters {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 10px;
+    width: 100%;
+    padding: 16px 20px;
+}
+
+.owners-filter-field {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.owners-filter-field label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.owners-filter-field input,
+.owners-filter-field select {
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    padding: 5px 7px;
+    font-size: 12px;
+}
+
+.owners-filter-submit {
+    flex: 0 0 auto;
+}
+
+.owners-filter-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+}
+
+.owners-filter-actions .primary-action,
+.owners-filter-actions .secondary-action {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 12px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.owners-directory-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.owners-directory-heading h2 {
+    font-size: 1.05rem;
+    font-weight: 650;
+    margin: 0;
+}
+
+.owners-record-count {
+    color: var(--bs-secondary-color);
+    font-size: 0.85rem;
+}
+
+.owners-table {
+    margin: 0;
+    white-space: nowrap;
+}
+
+.owners-table thead th {
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    font-size: 0.76rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.035em;
+    padding: 13px 15px;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.owners-table tbody td {
+    padding: 14px 15px;
+    vertical-align: middle;
+    font-size: 0.88rem;
+}
+
+.owners-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.owner-name {
+    font-weight: 650;
+}
+
+.owner-reference {
+    display: block;
+    color: var(--bs-secondary-color);
+    font-size: 0.77rem;
+    margin-top: 3px;
+    font-family: monospace;
+}
+
+.owner-secondary {
+    display: block;
+    color: var(--bs-secondary-color);
+    font-size: 0.78rem;
+    margin-top: 3px;
+}
+
+.owner-eligibility,
+.owner-status {
+    display: inline-block;
+    border-radius: 20px;
+    padding: 4px 9px;
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+.owner-eligible {
+    background: #e8f5ed;
+    color: #247344;
+}
+
+.owner-document-only {
+    background: #f0f0f0;
+    color: #626262;
+}
+
+.owner-active {
+    background: #e8f5ed;
+    color: #247344;
+}
+
+.owner-inactive {
+    background: #f0f0f0;
+    color: #626262;
+}
+
+.owner-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.owners-empty {
+    text-align: center;
+    padding: 45px 20px !important;
+    color: var(--bs-secondary-color);
+    white-space: normal;
+}
+
+.owners-empty-title {
+    font-weight: 650;
+    color: var(--bs-body-color);
+    margin-bottom: 5px;
+}
+
+.owners-empty-description {
+    font-size: 0.86rem;
+    margin: 0;
+}
+
+.owners-empty-action {
+    margin-top: 14px;
+}
+
+/* Tablet */
+@media (max-width: 1000px) {
+    .owners-filters {
+        flex-wrap: wrap;
+    }
+
+    .owners-filter-field {
+        flex: 1 1 180px;
+    }
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+    .owners-header h1 {
+        font-size: 1.4rem;
+    }
+
+    .owners-shortcuts {
+        grid-template-columns: 1fr;
+    }
+
+    .owners-actions {
+        width: 100%;
+    }
+
+    .owners-actions a {
+        flex: 1;
+        text-align: center;
+    }
+
+    .owners-panel-body {
+        padding: 15px;
+    }
+
+    .owners-filters {
+        padding: 13px 15px;
+    }
+
+    .owners-filter-field {
+        flex: 1 1 100%;
+    }
+
+    .owners-filter-actions {
+        width: 100%;
+    }
+
+    .owners-filter-actions .primary-action,
+    .owners-filter-actions .secondary-action {
+        flex: 1;
+    }
+}
+
+</style>
+
+<div class="dashboard-page owners-page">
+
+    <!-- Page Header -->
+    <div class="owners-header">
         <div>
-            <h1>Owners — {{ organization.name }}</h1>
-            <p class="text-muted">Manage internal and external notification owners for {{ organization.name }}.</p>
+            <h1>Owners</h1>
+            <p class="owners-subtitle">
+                Manage notification owners for {{ organization.name }}.
+            </p>
         </div>
-        <div class="d-flex gap-2 flex-wrap">
+
+        <div class="owners-actions">
             {% if can_manage %}
-                <a href="{% url 'owners:owner_create' organization.id %}" class="primary-action">Add Owner</a>
-            {% endif %}
-            {% if can_manage_types %}
-                <a href="{% url 'owners:organization_owners' organization.id %}" class="secondary-action">Company Owners</a>
-                <a href="{% url 'owners:owner_type_list' organization.id %}" class="secondary-action">Owner Types</a>
-            {% endif %}
-        </div>
-    </div>
-
-    <div class="card mb-3">
-        <div class="card-body">
-            <strong>Company-level Owners:</strong>
-            {% if company_owners %}
-                {% for co in company_owners %}
-                    <span class="badge bg-primary me-1">{{ co.owner.name }} ({{ co.owner.owner_ref }})</span>
-                {% endfor %}
-            {% else %}
-                <span class="text-warning">No company-level owner assigned yet.</span>
+                <a href="{% url 'owners:owner_create' organization.id %}"
+                   class="primary-action">
+                    + Add Owner
+                </a>
             {% endif %}
         </div>
     </div>
 
-    <form method="get" class="mb-3 d-flex gap-2 flex-wrap">
-        <input type="text" name="q" value="{{ query }}" placeholder="Search by Owner Name or OwnerRef..." class="form-control">
-        <select name="owner_type" class="form-select" style="max-width: 220px;">
-            <option value="">All Owner Types</option>
-            {% for ot in owner_types %}
-                <option value="{{ ot.id }}" {% if selected_owner_type == ot.id|stringformat:'s' %}selected{% endif %}>{{ ot.name }}</option>
-            {% endfor %}
-        </select>
-        <select name="status" class="form-select" style="max-width: 160px;">
-            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active Only</option>
-            <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive Only</option>
-            <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
-        </select>
-        <button type="submit" class="secondary-action">Filter</button>
-    </form>
+    <!-- Management Shortcuts -->
+<div class="owners-shortcuts">
 
-    <div class="table-responsive">
-        <table class="table table-bordered table-hover align-middle">
-            <thead>
-                <tr>
-                    <th>OwnerRef</th>
-                    <th>Name</th>
-                    <th>Type</th>
-                    <th>Primary Email</th>
-                    <th>Mobile / WhatsApp</th>
-                    <th>Category Owner</th>
-                    <th>Alert Preference</th>
-                    <th>Status</th>
-                    {% if can_manage %}<th>Actions</th>{% endif %}
-                </tr>
-            </thead>
-            <tbody>
-                {% for owner in owners %}
+    {% if can_manage %}
+        <a href="{% url 'owners:organization_owners' organization.id %}"
+           class="owners-shortcut">
+
+            <div class="owners-shortcut-icon">⌂</div>
+
+            <div>
+                <div class="owners-shortcut-title">
+                    Company-level Assignments
+                </div>
+                <p class="owners-shortcut-description">
+                    Manage Owners assigned to the organization.
+                </p>
+            </div>
+
+        </a>
+    {% endif %}
+
+    {% if can_manage_types %}
+        <a href="{% url 'owners:owner_type_list' organization.id %}"
+           class="owners-shortcut">
+
+            <div class="owners-shortcut-icon">▤</div>
+
+            <div>
+                <div class="owners-shortcut-title">
+                    Owner Types
+                </div>
+                <p class="owners-shortcut-description">
+                    Manage Owner classifications.
+                </p>
+            </div>
+
+        </a>
+    {% endif %}
+
+</div>
+
+    <!-- Search and Filters -->
+    <section class="owners-panel">
+        <form method="get" class="owners-filters">
+
+            <div class="owners-filter-field owners-filter-search">
+                <label for="owner-search">Search Owners</label>
+                <input
+                    id="owner-search"
+                    type="search"
+                    name="q"
+                    value="{{ query }}"
+                    class="form-control"
+                    placeholder="Search name, reference, or email..."
+                >
+            </div>
+
+            <div class="owners-filter-field">
+                <label for="owner-type-filter">Owner Type</label>
+                <select
+                    id="owner-type-filter"
+                    name="owner_type"
+                    class="form-select"
+                >
+                    <option value="">All Types</option>
+                    {% for ot in owner_types %}
+                        <option
+                            value="{{ ot.id }}"
+                            {% if selected_owner_type == ot.id|stringformat:'s' %}selected{% endif %}
+                        >
+                            {{ ot.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="owners-filter-field">
+                <label for="eligibility-filter">Assignment Eligibility</label>
+                <select
+                    id="eligibility-filter"
+                    name="eligibility"
+                    class="form-select"
+                >
+                    <option value="all" {% if eligibility_filter == 'all' %}selected{% endif %}>
+                        All Owners
+                    </option>
+                    <option value="eligible" {% if eligibility_filter == 'eligible' %}selected{% endif %}>
+                        Eligible
+                    </option>
+                    <option value="document_only" {% if eligibility_filter == 'document_only' %}selected{% endif %}>
+                        Document Only
+                    </option>
+                </select>
+            </div>
+
+            <div class="owners-filter-field">
+                <label for="owner-status-filter">Status</label>
+                <select
+                    id="owner-status-filter"
+                    name="status"
+                    class="form-select"
+                >
+                    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>
+                        Active Only
+                    </option>
+                    <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>
+                        Inactive Only
+                    </option>
+                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>
+                        All Statuses
+                    </option>
+                </select>
+            </div>
+
+            <div class="owners-filter-actions">
+                <button type="submit" class="primary-action">
+                    Apply
+                </button>
+
+                <a href="{% url 'owners:owner_list' organization.id %}"
+                   class="secondary-action">
+                    Clear
+                </a>
+            </div>
+
+        </form>
+    </section>
+
+    <!-- Owner Directory -->
+    <section class="owners-panel">
+        <div class="owners-directory-heading">
+            <h2>Owner Directory</h2>
+            <span class="owners-record-count">
+                {{ owners|length }} record{{ owners|length|pluralize }}
+            </span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle owners-table">
+                <thead>
                     <tr>
-                        <td><code>{{ owner.owner_ref }}</code></td>
-                        <td>{{ owner.name }}</td>
-                        <td>{{ owner.owner_type.name }}</td>
-                        <td>
-                            <div>{{ owner.primary_email }}</div>
-                            {% if owner.secondary_email %}<small class="text-muted">{{ owner.secondary_email }}</small>{% endif %}
-                        </td>
-                        <td>
-                            <div>{{ owner.primary_mobile|default:"—" }}</div>
-                            {% if owner.whatsapp_number %}<small class="text-muted">WA: {{ owner.whatsapp_number }}</small>{% endif %}
-                        </td>
-                        <td>{% if owner.is_category_level_owner %}Eligible{% else %}Document Only{% endif %}</td>
-                        <td>{{ owner.get_email_alert_type_display }}</td>
-                        <td>
-                            {% if owner.is_active %}
-                                <span class="badge bg-success">Active</span>
-                            {% else %}
-                                <span class="badge bg-secondary">Inactive</span>
-                            {% endif %}
-                        </td>
+                        <th>Owner</th>
+                        <th>Type</th>
+                        <th>Assignment Eligibility</th>
+                        <th>Primary Email</th>
+                        <th>Mobile / WhatsApp</th>
+                        <th>Alert Preference</th>
+                        <th>Status</th>
                         {% if can_manage %}
-                            <td>
-                                <div class="d-flex gap-2">
-                                    <a href="{% url 'owners:owner_edit' organization.id owner.id %}" class="btn btn-sm btn-outline-primary">Edit</a>
-                                    <form method="post" action="{% url 'owners:owner_toggle_status' organization.id owner.id %}">
-                                        {% csrf_token %}
-                                        <button type="submit" class="btn btn-sm {% if owner.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %}">
-                                            {% if owner.is_active %}Deactivate{% else %}Activate{% endif %}
-                                        </button>
-                                    </form>
-                                </div>
-                            </td>
+                            <th>Actions</th>
                         {% endif %}
                     </tr>
-                {% empty %}
-                    <tr>
-                        <td colspan="{% if can_manage %}9{% else %}8{% endif %}" class="text-center text-muted">No owners found.</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+                </thead>
+
+                <tbody>
+                    {% for owner in owners %}
+                        <tr>
+                            <td>
+                                <span class="owner-name">
+                                    {{ owner.name }}
+                                </span>
+                                <span class="owner-reference">
+                                    {{ owner.owner_ref }}
+                                </span>
+                            </td>
+
+                            <td>
+                                {{ owner.owner_type.name|default:"—" }}
+                            </td>
+
+                            <td>
+                                {% if owner.is_category_level_owner %}
+                                    <span class="owner-eligibility owner-eligible">
+                                        Eligible
+                                    </span>
+                                {% else %}
+                                    <span class="owner-eligibility owner-document-only">
+                                        Document Only
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {{ owner.primary_email|default:"—" }}
+
+                                {% if owner.secondary_email %}
+                                    <span class="owner-secondary">
+                                        {{ owner.secondary_email }}
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {{ owner.primary_mobile|default:"—" }}
+
+                                {% if owner.whatsapp_number %}
+                                    <span class="owner-secondary">
+                                        WhatsApp: {{ owner.whatsapp_number }}
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {{ owner.get_email_alert_type_display }}
+                            </td>
+
+                            <td>
+                                {% if owner.is_active %}
+                                    <span class="owner-status owner-active">
+                                        Active
+                                    </span>
+                                {% else %}
+                                    <span class="owner-status owner-inactive">
+                                        Inactive
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            {% if can_manage %}
+                                <td>
+                                    <div class="owner-actions">
+                                        <a
+                                            href="{% url 'owners:owner_edit' organization.id owner.id %}?next={% url 'owners:owner_list' organization.id %}"
+                                            class="btn btn-sm btn-outline-primary"
+                                        >
+                                            Edit
+                                        </a>
+
+                                        <form
+                                            method="post"
+                                            action="{% url 'owners:owner_toggle_status' organization.id owner.id %}"
+                                            onsubmit="return confirm('Are you sure you want to {% if owner.is_active %}deactivate{% else %}activate{% endif %} this Owner?');"
+                                        >
+                                            {% csrf_token %}
+
+                                            <button
+                                                type="submit"
+                                                class="btn btn-sm {% if owner.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %}"
+                                            >
+                                                {% if owner.is_active %}
+                                                    Deactivate
+                                                {% else %}
+                                                    Activate
+                                                {% endif %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            {% endif %}
+                        </tr>
+
+                    {% empty %}
+                        <tr>
+                            <td
+                                colspan="{% if can_manage %}8{% else %}7{% endif %}"
+                                class="owners-empty"
+                            >
+                                <div class="owners-empty-title">
+                                    No Owners found
+                                </div>
+
+                                <p class="owners-empty-description">
+                                    {% if query or selected_owner_type or eligibility_filter != 'all' or status_filter != 'active' %}
+                                        Try changing or clearing your filters.
+                                    {% else %}
+                                        No Owners have been created for this organization yet.
+                                    {% endif %}
+                                </p>
+
+                                {% if can_manage and not query and not selected_owner_type and eligibility_filter == 'all' and status_filter == 'active' %}
+                                    <div class="owners-empty-action">
+                                        <a
+                                            href="{% url 'owners:owner_create' organization.id %}"
+                                            class="primary-action"
+                                        >
+                                            + Add First Owner
+                                        </a>
+                                    </div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
 </div>
+
 {% endblock %}

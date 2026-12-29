@@ -9,8 +9,12 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_POST
 
 from documents.models import Document
+from organizations.permissions import (
+    can_access_category,
+    can_edit_items,
+    get_accessible_organizations,
+)
 from tracker.models import AuditLog, RenewalItem
-from tracker.views import can_edit_items, get_accessible_organizations
 
 
 @login_required
@@ -24,10 +28,13 @@ def document_upload(request, organization_id, item_pk):
         raise PermissionDenied
 
     item = get_object_or_404(
-        RenewalItem,
+        RenewalItem.objects.select_related('category'),
         pk=item_pk,
         organization=organization,
     )
+
+    if not can_access_category(request.user, organization, item.category):
+        raise PermissionDenied
 
     if request.method != 'POST':
         return redirect(
@@ -121,10 +128,15 @@ def document_download(request, organization_id, pk):
     )
 
     document = get_object_or_404(
-        Document.objects.select_related('renewal_item'),
+        Document.objects.select_related('renewal_item', 'renewal_item__category'),
         pk=pk,
         renewal_item__organization=organization,
     )
+
+    if not can_access_category(
+        request.user, organization, document.renewal_item.category
+    ):
+        raise PermissionDenied
 
     if not document.file:
         raise PermissionDenied
@@ -149,12 +161,15 @@ def document_delete(request, organization_id, pk):
         raise PermissionDenied
 
     document = get_object_or_404(
-        Document.objects.select_related('renewal_item'),
+        Document.objects.select_related('renewal_item', 'renewal_item__category'),
         pk=pk,
         renewal_item__organization=organization,
     )
 
     item = document.renewal_item
+
+    if not can_access_category(request.user, organization, item.category):
+        raise PermissionDenied
 
     AuditLog.record(
         organization=organization,

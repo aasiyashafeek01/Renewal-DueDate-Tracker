@@ -1,8 +1,11 @@
 from django import forms
 from django.core.exceptions import ValidationError
+
 from django.db.models import Q
+from django.db import models
 
 from accounts.phone_utils import normalize_mobile_number
+from organizations.models import OrganizationMembership
 
 from .models import Owner, OwnerType
 
@@ -54,6 +57,7 @@ class OwnerForm(forms.ModelForm):
             'secondary_email',
             'secondary_mobile',
             'is_active',
+            'alert_frequency',
         ]
         labels = {
             'name': 'Owner Name',
@@ -66,6 +70,7 @@ class OwnerForm(forms.ModelForm):
             'secondary_email': 'Secondary Email ID',
             'secondary_mobile': 'Secondary Mobile Number',
             'is_active': 'Active',
+            'alert_frequency': 'Email Alert Frequency',
         }
 
     def __init__(self, *args, organization=None, **kwargs):
@@ -152,3 +157,67 @@ class OrganizationOwnersForm(forms.Form):
                     'Company-level owners must be active and eligible for category-level ownership.'
                 )
         return owners
+
+class CategoryOwnersForm(forms.Form):
+    owners = forms.ModelMultipleChoiceField(
+        queryset=Owner.objects.none(),
+        required=False,
+        label='Category-level Owners',
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+    def __init__(self, *args, category=None, **kwargs):
+        self.category = category
+        super().__init__(*args, **kwargs)
+
+        if category is not None:
+            self.fields['owners'].queryset = Owner.objects.filter(
+                organization=category.organization,
+                is_active=True,
+                is_category_level_owner=True,
+            ).order_by('name')
+
+    def clean_owners(self):
+        owners = list(self.cleaned_data.get('owners') or [])
+
+        if len(owners) > 3:
+            raise forms.ValidationError(
+                'A category cannot have more than 3 active Owners.'
+            )
+
+        for owner in owners:
+            if (
+                    self.category is not None
+                    and owner.organization_id != self.category.organization_id
+            ):
+                raise forms.ValidationError(
+                    'All selected Owners must belong to this organization.'
+                )
+
+            if not owner.is_active or not owner.is_category_level_owner:
+                raise forms.ValidationError(
+                    'Only active, eligible Owners can be assigned.'
+                )
+
+        return owners
+
+
+class CategoryUserAccessForm(forms.Form):
+    identifier = forms.CharField(
+        required=True,
+        label='User ID or email',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'Enter user ID, username or email address',
+        }),
+    )
+
+    def clean_identifier(self):
+        identifier = self.cleaned_data['identifier'].strip()
+
+        if not identifier:
+            raise forms.ValidationError(
+                'Enter a user ID, username or email address.'
+            )
+
+        return identifier

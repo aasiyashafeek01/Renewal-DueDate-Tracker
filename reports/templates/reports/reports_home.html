@@ -30,26 +30,13 @@
 
         <section class="report-card">
             <div class="report-card-icon"></div>
-            <h2>Finance Report</h2>
+            <h2>Renewal Cost Report</h2>
             <p>
                 Review upcoming renewal costs, category-wise totals
                 and grand totals grouped by currency.
             </p>
             <a class="report-action"
                href="{% url 'reports:financial' organization.id %}">
-                View Report →
-            </a>
-        </section>
-
-        <section class="report-card">
-            <div class="report-card-icon"></div>
-            <h2>HR Document Expiry</h2>
-            <p>
-                Track upcoming employee document expirations by
-                category and date range.
-            </p>
-            <a class="report-action"
-               href="{% url 'reports:hr_expiry' organization.id %}">
                 View Report →
             </a>
         </section>

@@ -1,46 +1,254 @@
+
 {% extends 'base.html' %}
 
-{% block title %}{% if is_edit %}Edit Owner{% else %}Add Owner{% endif %} | {{ organization.name }}{% endblock %}
+{% block title %}
+    {% if is_edit %}Edit Owner{% else %}Add Owner{% endif %} | {{ organization.name }}
+{% endblock %}
 
 {% block content %}
+
 <div class="item-form-page">
+
     <div class="form-page-heading">
         <div>
-            <h1>{% if is_edit %}Edit Owner ({{ owner.owner_ref }}){% else %}Add Owner{% endif %}</h1>
-            <p>{{ organization.name }}</p>
+            <h1>
+                {% if is_edit %}
+                    Edit Owner ({{ owner.owner_ref }})
+                {% elif category_mode %}
+                    Add Category Owner
+                {% elif company_mode %}
+                    Add Company-level Owner
+                {% else %}
+                    Add Owner
+                {% endif %}
+            </h1>
+
+            <p>
+                {{ organization.name }}
+                {% if category_mode %}
+                    · Category: {{ category.name }}
+                {% elif company_mode %}
+                    · Company-level ownership
+                {% endif %}
+            </p>
         </div>
+
         <div>
-            <a href="{% url 'owners:owner_list' organization.id %}" class="secondary-action">Back to Owners</a>
+            <a href="{{ next_url }}" class="secondary-action">
+                {% if is_edit and return_context == "organization_owners" %}
+                    ← Back to Company-level Owners
+                {% elif is_edit and return_context == "category_owners" %}
+                    ← Back to Category Owners
+                {% elif company_mode %}
+                    ← Back to Company-level Owners
+                {% elif category_mode %}
+                    ← Back to Category Owners
+                {% else %}
+                    ← Back to Owners
+                {% endif %}
+            </a>
         </div>
     </div>
 
-    <div class="form-panel">
-        <form method="post">
-            {% csrf_token %}
+    {% if category_mode or company_mode %}
 
-            {% if form.non_field_errors %}
-                <div class="form-error-summary">{{ form.non_field_errors }}</div>
+        <div class="form-panel">
+            <h2>Assign an Existing Owner</h2>
+
+            <p>
+                Search for an existing active, eligible Owner using their email address.
+            </p>
+
+            <form method="get">
+
+                {% if category_mode %}
+                    <input type="hidden" name="category_owner" value="1">
+                    <input type="hidden" name="category_id" value="{{ category.id }}">
+                {% elif company_mode %}
+                    <input type="hidden" name="company_owner" value="1">
+                {% endif %}
+
+                <input type="hidden" name="next" value="{{ next_url }}">
+
+                <div class="form-fields-grid">
+                    <div class="form-field">
+                        <label for="owner-email-search">Owner email</label>
+
+                        <input
+                            type="email"
+                            id="owner-email-search"
+                            name="email"
+                            value="{{ search_email }}"
+                            placeholder="Enter the Owner's email address"
+                            required
+                        >
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="primary-action">
+                        Search Owner
+                    </button>
+                </div>
+
+            </form>
+
+            {% if search_email %}
+
+                <div class="existing-owner-results">
+
+                    {% if matching_owners %}
+
+                        <h3>Matching Owners</h3>
+
+                        {% for existing_owner in matching_owners %}
+
+                            <div class="existing-owner-row">
+
+                                <div>
+                                    <strong>{{ existing_owner.name }}</strong>
+
+                                    <p>
+                                        {{ existing_owner.owner_ref }}
+                                        · {{ existing_owner.owner_type.name }}
+                                    </p>
+
+                                    <p>{{ existing_owner.primary_email }}</p>
+                                </div>
+
+                                <form method="post">
+                                    {% csrf_token %}
+
+                                    {% if category_mode %}
+                                        <input type="hidden" name="category_owner" value="1">
+                                        <input type="hidden" name="category_id" value="{{ category.id }}">
+                                    {% elif company_mode %}
+                                        <input type="hidden" name="company_owner" value="1">
+                                    {% endif %}
+
+                                    <input type="hidden" name="next" value="{{ next_url }}">
+                                    <input type="hidden" name="action" value="assign">
+                                    <input type="hidden" name="owner_id" value="{{ existing_owner.id }}">
+
+                                    <button type="submit" class="primary-action">
+                                        {% if category_mode %}
+                                            Assign to Category
+                                        {% else %}
+                                            Assign at Company Level
+                                        {% endif %}
+                                    </button>
+                                </form>
+
+                            </div>
+
+                        {% endfor %}
+
+                    {% else %}
+
+                        <p>No eligible Owner found with that email address.</p>
+
+                    {% endif %}
+
+                </div>
+
             {% endif %}
 
-            <div class="form-fields-grid">
-                {% for field in form %}
-                    <div class="form-field">
-                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {{ field }}
-                        {% if field.help_text %}
-                            <small class="field-help">{{ field.help_text }}</small>
-                        {% endif %}
-                        {% if field.errors %}
-                            <div class="field-errors">{{ field.errors }}</div>
-                        {% endif %}
-                    </div>
-                {% endfor %}
-            </div>
+        </div>
 
-            <div class="form-actions">
-                <button type="submit" class="primary-action">{% if is_edit %}Save Owner{% else %}Create Owner{% endif %}</button>
-            </div>
-        </form>
+        <div class="form-panel">
+
+            <h2>Create a New Owner</h2>
+
+            <p>
+                {% if category_mode %}
+                    Create a new Owner and automatically assign them to this category.
+                {% else %}
+                    Create a new Owner and automatically assign them at company level.
+                {% endif %}
+            </p>
+
+    {% else %}
+
+        <div class="form-panel">
+
+    {% endif %}
+
+            <form method="post">
+                {% csrf_token %}
+
+                {% if next_url %}
+                    <input type="hidden" name="next" value="{{ next_url }}">
+                {% endif %}
+
+                {% if category_mode %}
+                    <input type="hidden" name="category_owner" value="1">
+                    <input type="hidden" name="category_id" value="{{ category.id }}">
+                {% elif company_mode %}
+                    <input type="hidden" name="company_owner" value="1">
+                {% endif %}
+
+                {% if form.non_field_errors %}
+                    <div class="form-error-summary">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                <div class="form-fields-grid">
+
+                    {% for field in form %}
+
+                        <div class="form-field">
+
+                            <label for="{{ field.id_for_label }}">
+                                {{ field.label }}
+                            </label>
+
+                            {{ field }}
+
+                            {% if field.help_text %}
+                                <small class="field-help">
+                                    {{ field.help_text }}
+                                </small>
+                            {% endif %}
+
+                            {% if field.errors %}
+                                <div class="field-errors">
+                                    {{ field.errors }}
+                                </div>
+                            {% endif %}
+
+                        </div>
+
+                    {% endfor %}
+
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="primary-action">
+                        {% if is_edit %}
+                            Save Owner
+                        {% elif category_mode or company_mode %}
+                            Create and Assign Owner
+                        {% else %}
+                            Create Owner
+                        {% endif %}
+                    </button>
+                </div>
+
+            </form>
+
+        </div>
+
     </div>
-</div>
+
+    <style>
+        .form-fields-grid input[type="checkbox"] {
+            width: 14px;
+            height: 14px;
+            margin: 0 6px 0 0;
+            vertical-align: middle;
+            cursor: pointer;
+        }
+    </style>
+
 {% endblock %}

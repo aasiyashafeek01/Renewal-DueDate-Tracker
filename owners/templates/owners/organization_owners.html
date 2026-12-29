@@ -1,41 +1,168 @@
+
 {% extends 'base.html' %}
 
 {% block title %}Company-level Owners | {{ organization.name }}{% endblock %}
 
 {% block content %}
+
 <div class="item-form-page">
+
     <div class="form-page-heading">
         <div>
-            <h1>Company-level Owners — {{ organization.name }}</h1>
-            <p>Select one or more active owners eligible for Category/Company-level alerts.</p>
+            <h1>Company-level Owners</h1>
+            <p>{{ organization.name }}</p>
         </div>
-        <div>
-            <a href="{% url 'owners:owner_list' organization.id %}" class="secondary-action">Back to Owners</a>
+
+        <div class="form-actions">
+            <a href="{{ next_url }}" class="secondary-action">
+                Back to Notification Settings
+            </a>
+
+            <a
+                    href="{% url 'owners:owner_create' organization.id %}?company_owner=1&next={{ request.get_full_path|urlencode }}"
+                    class="primary-action"
+            >
+                Add Owner
+            </a>
         </div>
     </div>
 
     <div class="form-panel">
-        <form method="post">
-            {% csrf_token %}
 
-            {% if form.non_field_errors %}
-                <div class="form-error-summary">{{ form.non_field_errors }}</div>
-            {% endif %}
+        <h2>Assigned Company-level Owners</h2>
 
-            <div class="mb-4">
-                <label class="form-label fw-semibold">{{ form.owners.label }}</label>
-                <div class="border rounded p-3">
-                    {{ form.owners }}
-                </div>
-                {% if form.owners.errors %}
-                    <div class="field-errors">{{ form.owners.errors }}</div>
-                {% endif %}
-            </div>
+        {% if company_owner_assignments %}
 
-            <div class="form-actions">
-                <button type="submit" class="primary-action">Save Company-level Owners</button>
-            </div>
-        </form>
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                <tr>
+                    <th>Owner Ref</th>
+                    <th>Name</th>
+                    <th>Owner Type</th>
+                    <th>Email</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+
+                <tbody>
+                {% for assignment in company_owner_assignments %}
+                {% with owner=assignment.owner %}
+                <tr>
+                    <td>{{ owner.owner_ref }}</td>
+                    <td>{{ owner.name }}</td>
+                    <td>
+                        {{ owner.owner_type.name|default:"—" }}
+                    </td>
+                    <td>
+                        {{ owner.primary_email|default:"—" }}
+                    </td>
+
+                    <td>
+                        {% if owner.is_active %}
+                        <span class="status-badge status-active">
+                                                Active
+                                            </span>
+                        {% else %}
+                        <span class="status-badge status-inactive">
+                                                Inactive
+                                            </span>
+                        {% endif %}
+                    </td>
+
+                    <td class="company-owner-actions-cell">
+                        <div class="company-owner-actions">
+
+                            <a
+                                    href="{% url 'owners:owner_edit' organization.id owner.id %}?next={{ request.get_full_path|urlencode }}"
+                                    class="secondary-action"
+                            >
+                                Edit
+                            </a>
+
+                            <form
+                                    method="post"
+                                    action="{% url 'owners:organization_owner_remove' organization.id owner.id %}"
+                                    onsubmit="return confirm('Remove this Owner from the company-level assignments? The Owner record itself will not be deleted.');"
+                            >
+                                {% csrf_token %}
+
+                                <input
+                                        type="hidden"
+                                        name="next"
+                                        value="{{ request.get_full_path }}"
+                                >
+
+                                <button type="submit" class="remove-assignment-action">
+                                    Remove Assignment
+                                </button>
+                            </form>
+
+                        </div>
+                    </td>
+                </tr>
+                {% endwith %}
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% else %}
+
+        <div class="empty-state">
+            <h3>No Company-level Owners assigned</h3>
+            <p>
+                No Owners have been assigned to this organization yet.
+            </p>
+        </div>
+
+        {% endif %}
+
     </div>
+
 </div>
+<style>
+    .company-owner-actions-cell {
+        min-width: 230px;
+        white-space: nowrap;
+    }
+
+    .company-owner-actions {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .company-owner-actions form {
+        display: inline-flex;
+        align-items: center;
+        margin: 0;
+        padding: 0;
+    }
+
+    .company-owner-actions .remove-assignment-action {
+        display: inline;
+        width: auto;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        color: var(--text-secondary);
+        font: inherit;
+        font-size: 13px;
+        font-weight: normal;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+
+    .company-owner-actions .remove-assignment-action:hover {
+        background: transparent;
+        color: var(--danger-color);
+        box-shadow: none;
+    }
+</style>
 {% endblock %}

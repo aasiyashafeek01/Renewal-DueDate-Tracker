@@ -222,6 +222,10 @@ class ManagedUserCreationForm(_ManagedUserPhoneMixin, forms.ModelForm):
                 ('viewer', 'Viewer'),
             ]
 
+            self.fields['categories'].queryset = Category.objects.none()
+
+            self.fields['access_scope'].required = True
+
             organization_id = (
                 self.data.get('organization')
                 if self.is_bound
@@ -238,15 +242,32 @@ class ManagedUserCreationForm(_ManagedUserPhoneMixin, forms.ModelForm):
         cleaned_data = super().clean()
 
         if not self.actor.is_application_superuser:
-            access_scope = cleaned_data.get('access_scope') or 'all'
-            cleaned_data['access_scope'] = access_scope
+            access_scope = cleaned_data.get('access_scope')
             categories = cleaned_data.get('categories')
+            organization = cleaned_data.get('organization')
 
-            if access_scope == 'selected' and not categories:
+            if access_scope not in ('all', 'selected'):
+                if not self.errors.get('access_scope'):
+                    self.add_error(
+                        'access_scope',
+                        'Select a valid category access option.',
+                    )
+            elif access_scope == 'selected' and not categories:
                 self.add_error(
                     'categories',
-                    'Select at least one category.'
+                    'Select at least one category.',
                 )
+
+            if organization and categories:
+                invalid_categories = [
+                    cat for cat in categories
+                    if cat.organization_id != organization.id
+                ]
+                if invalid_categories:
+                    self.add_error(
+                        'categories',
+                        'Selected categories must belong to the selected organization.',
+                    )
 
         return cleaned_data
 
@@ -377,6 +398,8 @@ class ExistingUserMembershipForm(forms.Form):
                 ('viewer', 'Viewer'),
             ]
 
+            self.fields['access_scope'].required = True
+
             organization_id = (
                 self.data.get('organization')
                 if self.is_bound
@@ -422,16 +445,30 @@ class ExistingUserMembershipForm(forms.Form):
             cleaned_data['existing_user'] = user
 
         if not self.actor.is_application_superuser:
-            access_scope = cleaned_data.get('access_scope') or 'all'
-            cleaned_data['access_scope'] = access_scope
+            access_scope = cleaned_data.get('access_scope')
+            categories = cleaned_data.get('categories')
 
-            if (
-                access_scope == 'selected'
-                and not cleaned_data.get('categories')
-            ):
+            if access_scope not in ('all', 'selected'):
+                if not self.errors.get('access_scope'):
+                    self.add_error(
+                        'access_scope',
+                        'Select a valid category access option.',
+                    )
+            elif access_scope == 'selected' and not categories:
                 self.add_error(
                     'categories',
-                    'Select at least one category.'
+                    'Select at least one category.',
                 )
+
+            if organization and categories:
+                invalid_categories = [
+                    cat for cat in categories
+                    if cat.organization_id != organization.id
+                ]
+                if invalid_categories:
+                    self.add_error(
+                        'categories',
+                        'Selected categories must belong to the selected organization.',
+                    )
 
         return cleaned_data
